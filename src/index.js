@@ -57,7 +57,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) {
       const [prefix] = interaction.customId.split(':');
       const system = systems.find((s) => s.name === prefix || (s.aliases ?? []).includes(prefix));
-      if (!system) return;
+      if (!system) {
+        // Never fail silently: an unmatched prefix means the component is dead
+        // and Discord shows "The application didn't respond in time".
+        log.warn(`no system handles customId prefix "${prefix}" (${interaction.customId})`);
+        return;
+      }
       const handler = interaction.isButton()
         ? system.onButton
         : interaction.isAnySelectMenu()

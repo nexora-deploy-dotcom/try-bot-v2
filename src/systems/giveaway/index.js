@@ -357,6 +357,7 @@ const commands = [
 
 export default {
   name: 'giveaway',
+  aliases: ['give'],
   commands,
 
   async onReady({ client }) {

@@ -153,6 +153,7 @@ const commands = [
 
 export default {
   name: 'applications',
+  aliases: ['app'],
   commands,
 
   async onButton(interaction) {

@@ -388,6 +388,7 @@ async function closeTicket(interaction, ticket, reason) {
 
 export default {
   name: 'tickets',
+  aliases: ['ticket'],
   commands,
 
   async onSelect(interaction) {
