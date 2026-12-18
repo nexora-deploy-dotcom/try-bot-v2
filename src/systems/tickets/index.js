@@ -128,6 +128,19 @@ export function ticketCard(ticket, guild) {
   });
 }
 
+/** Keep the pinned panel and the card in step with the ticket row. */
+async function refreshTicketViews(channel, ticket, guild) {
+  const botId = channel.client?.user?.id;
+  const msgs = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+  if (!msgs) return;
+  for (const m of msgs.values()) {
+    if (m.author?.id !== botId) continue;
+    const flat = JSON.stringify(m.components ?? []);
+    if (flat.includes('ticket:close')) await m.edit(payload(ticketCard(ticket, guild))).catch(() => {});
+    else if (flat.includes('ticket:claim')) await m.edit(payload(ticketActionsPanel(ticket))).catch(() => {});
+  }
+}
+
 async function buildTranscript(channel, ticket) {
   const collected = [];
   let lastId = null;
@@ -564,6 +577,8 @@ export default {
       }));
       const claimMessage = await interaction.channel.send(claimCard).catch(() => null);
       await claimMessage?.pin().catch(() => {});
+      ticket.claimed_by = interaction.user.id;
+      await refreshTicketViews(interaction.channel, ticket, interaction.guild);
       return reply(interaction, card({
         title: 'التكت في إيدك',
         body: `**<@${interaction.user.id}>** مسؤول التكت دي دلوقتي.\nباقي الفريق مش هيشوفها غير لو ضفتهم بـ «إضافة شخص».`,
@@ -575,6 +590,8 @@ export default {
       if (!isStaff) return fail(interaction, 'مش مسموح', 'إلغاء الاستلام لفريق الدعم.');
       if (!ticket.claimed_by) return fail(interaction, 'مفيش استلام', 'التكت دي مش مسحوبة من حد.');
       await query('UPDATE tickets SET claimed_by = NULL WHERE id = $1', [ticket.id]);
+      ticket.claimed_by = null;
+      await refreshTicketViews(interaction.channel, ticket, interaction.guild);
       if (settings.staffRoleId) {
         await interaction.channel.permissionOverwrites
           .edit(settings.staffRoleId, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true })
