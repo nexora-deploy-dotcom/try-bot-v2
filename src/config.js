@@ -32,6 +32,9 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL ?? '',
   guildId: process.env.GUILD_ID ?? '',
   publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  // Art is served from a CDN over the repo, so panels keep their images even when
+  // the free host is asleep or moves.
+  artBaseUrl: (process.env.ART_BASE_URL || 'https://cdn.jsdelivr.net/gh/nexora-deploy-dotcom/try-bot-v2@main/assets/art').replace(/\/$/, ''),
   port: num(process.env.PORT, 3000),
   keepAliveMinutes: num(process.env.KEEPALIVE_MINUTES, 5),
   ai: {

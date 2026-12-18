@@ -7,8 +7,19 @@
  * The draw is seeded and auditable, winners are announced, and each winner gets a
  * private delivery ticket.
  */
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, ButtonStyle } from 'discord.js';
+import {
+  SlashCommandBuilder,
+  PermissionFlagsBits,
+  ChannelType,
+  ButtonStyle,
+  ContainerBuilder,
+  MediaGalleryBuilder,
+  SeparatorBuilder,
+  SeparatorSpacingSize,
+  TextDisplayBuilder,
+} from 'discord.js';
 import { brand } from '../../core/brand.js';
+import { bannerAttachment } from '../../core/banners.js';
 import { card, ok, fail, reply, row, button, payload, timestamp } from '../../core/ui.js';
 import { getSection } from '../../db/guild-config.js';
 import { one, query, many } from '../../db/pool.js';
@@ -36,44 +47,58 @@ const requirementList = (g) => {
   return req;
 };
 
-function giveawayCard(g, entryCount, { state = 'active', winners = [], memberCount = null } = {}) {
+export function giveawayCard(g, entryCount, { state = 'active', winners = [], memberCount = null } = {}) {
   const req = requirementList(g);
   const gate =
     g.gate_members != null
-      ? `**شرط العدد:** السحب بيتم لما نوصل **${g.gate_members}** عضو${
+      ? `🔓 السحب مشروط بوصول السيرفر **${g.gate_members}** عضو${
           memberCount == null ? '' : ` (دلوقتي **${memberCount}**)`
         }`
       : null;
-  const fields = [
-    `**بواسطة:** <@${g.host_id}>`,
-    `**بينتهي:** ${state === 'active' ? timestamp(g.ends_at, 'R') : timestamp(g.ends_at, 'f')}`,
-    `**الفايزين:** ${g.winners}`,
-    `**الشروط:** ${req.length ? req.join(' • ') : 'مفيش'}`,
-    `**ضمانات:** حساب أقدم من ${g.min_account_days} يوم • في السيرفر ${g.min_member_minutes} دقيقة+`,
+
+  // DealerBot shape: banner, a GIVEAWAY headline, one icon per fact, and an
+  // emoji-only entry button whose label is the live count.
+  const facts = [
+    `🎁 **الجايزة:** ${g.prize}`,
+    `👑 **بواسطة:** <@${g.host_id}>`,
+    `⏰ **ينتهي:** ${state === 'active' ? timestamp(g.ends_at, 'R') : timestamp(g.ends_at, 'f')}`,
+    `🏆 **عدد الفايزين:** ${g.winners}`,
+    `📌 **الشروط:** ${req.length ? req.join(' • ') : 'مفيش شروط'}${g.invite_required ? '' : ''}`,
+    `🛡️ **الضمانات:** حساب أقدم من ${g.min_account_days} يوم • في السيرفر ${g.min_member_minutes} دقيقة+`,
     gate,
-    state === 'active' ? `**المشاركين:** ${entryCount}` : null,
-    state === 'ended' ? `**الفايزين:** ${winners.length ? winners.map((w) => `<@${w}>`).join(' • ') : 'مفيش فايز'}` : null,
-    state === 'cancelled' ? '**الحالة:** السحب اتلغى' : null,
+    state === 'active' ? `👥 **المشاركين:** ${entryCount}` : null,
+    state === 'ended' ? `🥇 **الفايزين:** ${winners.length ? winners.map((w) => `<@${w}>`).join(' • ') : 'مفيش فايز'}` : null,
+    state === 'cancelled' ? '🚫 **الحالة:** السحب اتلغى' : null,
   ].filter(Boolean);
 
   const buttons =
     state === 'active'
       ? [
           row(
-            button(`give:enter:${g.id}`, `شارك (${entryCount})`, ButtonStyle.Primary, { emoji: '🎉' }),
+            button(`give:enter:${g.id}`, `${entryCount}`, ButtonStyle.Primary, { emoji: '🎉' }),
             button(`give:entries:${g.id}`, 'المشاركين', ButtonStyle.Secondary, { emoji: '👥' }),
           ),
         ]
       : [];
 
-  return card({
-    title: `${brand.emoji.gift} ${g.prize}`,
-    body: g.description || 'دوس «شارك» عشان تدخل السحب.',
-    fields,
-    rows: buttons,
-    accent: state === 'active' ? brand.colors.primary : state === 'ended' ? brand.colors.success : brand.colors.muted,
-    footer: `${brand.footer}${state !== 'active' ? ' • السحب مقفول' : ''}`,
-  });
+  // DealerBot shape: banner on top, GIVEAWAY headline, one icon per fact, then
+  // the entry row. Built by hand because the banner has to lead the card.
+  const banner = bannerAttachment('giveaway');
+  const container = new ContainerBuilder().setAccentColor(
+    state === 'active' ? brand.colors.primary : state === 'ended' ? brand.colors.success : brand.colors.muted,
+  );
+  if (banner?.url) container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: banner.url } }));
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder({ content: `## GIVEAWAY\n${g.description || `**${g.prize}**`}` }),
+  );
+  container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
+  container.addTextDisplayComponents(new TextDisplayBuilder({ content: facts.join('\n') }));
+  if (buttons.length) container.addActionRowComponents(...buttons);
+  container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder({ content: `-# ${brand.footer}${state !== 'active' ? ' • السحب مقفول' : ''}` }),
+  );
+  return container;
 }
 
 async function entryCount(giveawayId) {

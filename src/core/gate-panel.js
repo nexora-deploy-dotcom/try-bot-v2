@@ -34,7 +34,7 @@ export const GATE_SECTIONS = [
 export async function buildGatePanel(guild, { sections = GATE_SECTIONS } = {}) {
   // Components v2 media drops silently when files ride along on the same message,
   // so the art is served by the bot's own web app and referenced by URL.
-  const art = (name) => `${config.publicUrl}/art/${name}`;
+  const art = (name) => `${config.artBaseUrl}/${name}`;
 
   const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
   container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: art('gate-header.png') } }));

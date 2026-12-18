@@ -36,5 +36,5 @@ export function bannerKindExists(kind) {
  */
 export function bannerAttachment(kind) {
   if (!readBanner(kind)) return null;
-  return { url: `${config.publicUrl}/art/banner-${kind}.jpg`, file: null };
+  return { url: `${config.artBaseUrl}/banner-${kind}.jpg`, file: null };
 }
