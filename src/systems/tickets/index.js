@@ -110,7 +110,7 @@ export function ticketFooter(guild) {
   });
 }
 
-function ticketCard(ticket, guild) {
+export function ticketCard(ticket, guild) {
   const type = ticket.type ?? 'support';
   return card({
     title: `## تكت رقم ${String(ticket.number).padStart(4, '0')}`,
@@ -484,7 +484,13 @@ export default {
 
     if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true });
     const { channel, ticket } = await createTicketChannel(interaction, settings, type);
-    await channel.send(payload(ticketCard(ticket, guild)));
+    // Same shape as openTicketFor(): pinned actions panel, the card, then the footer.
+    const panel = await channel.send(payload(ticketActionsPanel(ticket))).catch((e) => log.warn(`ticket panel failed: ${e.message}`));
+    await panel?.pin().catch(() => {});
+    await channel
+      .send(payload(ticketCard(ticket, guild)))
+      .catch((e) => log.warn(`ticket card failed: ${e.message}`));
+    await channel.send(payload(ticketFooter(guild))).catch((e) => log.warn(`ticket footer failed: ${e.message}`));
     await reply(interaction, card({
       title: `${brand.emoji.check} تذكرتك اتفتحت`,
       body: `التذكرة: <#${channel.id}>\nالرقم: ${fmt(ticket.number)}`,
