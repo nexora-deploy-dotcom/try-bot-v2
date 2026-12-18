@@ -1,0 +1,24 @@
+# Keeps the free Render instance awake: the free plan sleeps after 15 idle
+# minutes, which would take the bot offline. GitHub's scheduler can drift, so
+# this pings every 5 minutes and the job itself retries once on failure.
+name: keepalive
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /healthz
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 90 https://try-bot-v2.onrender.com/healthz; then
+              echo "awake"; exit 0
+            fi
+            echo "attempt $i failed, retrying in 20s"; sleep 20
+          done
+          echo "health check did not answer"; exit 1
