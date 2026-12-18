@@ -262,7 +262,7 @@ const commands = [
 function panelCard(settings) {
   const types = settings.types ?? [];
   return bannerContainer('ticket', (container, imageUrl) => {
-    container.addTextDisplayComponents(new TextDisplayBuilder({ content: '## الدعم الفني' }));
+    if (!imageUrl) container.addTextDisplayComponents(new TextDisplayBuilder({ content: '## الدعم الفني' }));
     if (imageUrl) {
       container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: imageUrl } }));
     }
@@ -381,7 +381,7 @@ export default {
 
     if (action === 'rules') {
       return interaction.reply(bannerContainer('rules', (container, imageUrl) => {
-        container.addTextDisplayComponents(new TextDisplayBuilder({ content: '## قوانين التذاكر' }));
+        if (!imageUrl) container.addTextDisplayComponents(new TextDisplayBuilder({ content: '## قوانين التذاكر' }));
         if (imageUrl) {
           container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: imageUrl } }));
         }

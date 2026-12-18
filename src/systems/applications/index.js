@@ -106,7 +106,7 @@ const commands = [
         const channel = interaction.options.getChannel('channel');
         const banner = bannerAttachment('applications');
         const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
-        container.addTextDisplayComponents(new TextDisplayBuilder({ content: `## ${form.name}` }));
+        if (!banner) container.addTextDisplayComponents(new TextDisplayBuilder({ content: `## ${form.name}` }));
         if (banner) {
           container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: banner.url } }));
         }
