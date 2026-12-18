@@ -15,10 +15,8 @@ import {
   SeparatorBuilder,
   MediaGalleryBuilder,
 } from 'discord.js';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 import { brand } from '../../core/brand.js';
+import { bannerAttachment } from '../../core/banners.js';
 import { card, ok, fail, reply, row, button, select, payload } from '../../core/ui.js';
 import { requirePerm } from '../../core/permissions.js';
 import { getSection, setSection } from '../../db/guild-config.js';
@@ -27,26 +25,11 @@ import { log } from '../../core/logger.js';
 
 const fmt = (n) => `#${String(n).padStart(4, '0')}`;
 
-const here = dirname(fileURLToPath(import.meta.url));
-const ART = {
-  ticket: join(here, '..', '..', '..', 'assets', 'art', 'ticket-banner.jpg'),
-  rules: join(here, '..', '..', '..', 'assets', 'art', 'rules-banner.jpg'),
-};
-
-/** Load a banner once and hand it back as an attachment (or null when missing). */
-function banner(kind) {
-  try {
-    return new AttachmentBuilder(readFileSync(ART[kind]), { name: `${kind}-banner.jpg` });
-  } catch {
-    return null;
-  }
-}
-
 function bannerContainer(kind, build) {
-  const file = banner(kind);
+  const banner = bannerAttachment(kind);
   const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
-  build(container, file ? `attachment://${kind}-banner.jpg` : null);
-  return { components: [container], files: file ? [file] : [], flags: payload().flags };
+  build(container, banner?.url ?? null);
+  return { components: [container], files: banner ? [banner.file] : [], flags: payload().flags };
 }
 
 async function nextNumber(guildId) {

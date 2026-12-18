@@ -10,6 +10,8 @@ import {
 } from 'discord.js';
 import { brand } from '../../core/brand.js';
 import { card, ok, fail, reply, row, button, payload, timestamp } from '../../core/ui.js';
+import { bannerAttachment } from '../../core/banners.js';
+import { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, MediaGalleryBuilder } from 'discord.js';
 import { requirePerm } from '../../core/permissions.js';
 import { getSection } from '../../db/guild-config.js';
 import { one, query, many } from '../../db/pool.js';
@@ -102,13 +104,24 @@ const commands = [
         ]);
         if (!form) return fail(interaction, 'مش لاقي النموذج', 'مفيش نموذج بالرقم ده.');
         const channel = interaction.options.getChannel('channel');
-        await channel.send(payload(card({
-          title: `${brand.emoji.mail} ${form.name}`,
-          body: 'اضغط الزر تحت واملأ النموذج، وهنراجعه ونرد عليك في أقرب وقت.',
-          fields: questionsOf(form).map((q, i) => `**${i + 1}.** ${q.q}`),
-          rows: [row(button(`app:open:${form.id}`, 'قدّم الآن', ButtonStyle.Primary, { emoji: '📝' }))],
-          footer: brand.footer,
-        })));
+        const banner = bannerAttachment('applications');
+        const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
+        container.addTextDisplayComponents(new TextDisplayBuilder({ content: `## ${form.name}` }));
+        if (banner) {
+          container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: banner.url } }));
+        }
+        container.addTextDisplayComponents(
+          new TextDisplayBuilder({ content: 'اضغط الزر تحت واملأ النموذج، وهنراجعه ونرد عليك في أقرب وقت.' }),
+        );
+        container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: 'small' }));
+        container.addTextDisplayComponents(
+          new TextDisplayBuilder({ content: questionsOf(form).map((q, i) => `**${i + 1}.** ${q.q}`).join('\n') }),
+        );
+        container.addActionRowComponents(
+          row(button(`app:open:${form.id}`, 'قدّم الآن', ButtonStyle.Primary, { emoji: '📝' })),
+        );
+        container.addTextDisplayComponents(new TextDisplayBuilder({ content: `-# ${brand.footer}` }));
+        await channel.send({ components: [container], files: banner ? [banner.file] : [], flags: 32768 });
         return ok(interaction, 'تم', `اللوحة اتبعتت في ${channel}.`);
       }
 

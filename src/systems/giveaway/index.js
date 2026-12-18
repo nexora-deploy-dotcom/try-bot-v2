@@ -6,6 +6,8 @@ import {
 } from 'discord.js';
 import { brand } from '../../core/brand.js';
 import { card, ok, fail, reply, row, button, payload, timestamp } from '../../core/ui.js';
+import { bannerAttachment } from '../../core/banners.js';
+import { ContainerBuilder, MediaGalleryBuilder } from 'discord.js';
 import { requirePerm } from '../../core/permissions.js';
 import { getSection } from '../../db/guild-config.js';
 import { one, query, many } from '../../db/pool.js';
@@ -125,6 +127,16 @@ const commands = [
            VALUES ($1,$2,'pending',$3,$4,$5,$6,$7,$8) RETURNING *`,
           [guildId, channel.id, prize, description, winners, interaction.user.id, requirements, endsAt],
         );
+        const banner = bannerAttachment('giveaway');
+        if (banner) {
+          await channel
+            .send({
+              components: [new ContainerBuilder().addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: banner.url } }))],
+              files: [banner.file],
+              flags: 32768,
+            })
+            .catch(() => {});
+        }
         const container = giveawayCard(row_, 0);
         const message = await channel.send(payload(container));
         await query('UPDATE giveaways SET message_id = $2 WHERE id = $1', [row_.id, message.id]);
