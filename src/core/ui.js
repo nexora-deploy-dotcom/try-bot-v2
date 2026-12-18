@@ -86,7 +86,7 @@ export function card({
   }
   if (!rowsFirst && rows.length) container.addActionRowComponents(...rows);
   if (footer) {
-    container.addSeparatorComponents(divider('small'));
+    container.addSeparatorComponents(divider());
     container.addTextDisplayComponents(text(`-# ${footer}`));
   }
   return container;
