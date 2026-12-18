@@ -1,5 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { config } from '../config.js';
 import { log } from '../core/logger.js';
 import { layout, esc } from './ui.js';
@@ -106,6 +108,9 @@ export function startWeb({ client }) {
   const app = express();
   app.use(express.urlencoded({ extended: true }));
   app.use(express.json());
+
+  const artDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'art');
+  app.use('/art', express.static(artDir, { maxAge: '7d', fallthrough: true }));
 
   app.get('/healthz', (req, res) => {
     res.json({ ok: true, uptime: Math.round(process.uptime()), guilds: client.guilds.cache.size, bot: client.user?.tag ?? null });
