@@ -7,6 +7,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
   ActionRowBuilder,
+  SeparatorSpacingSize,
 } from 'discord.js';
 import { brand } from '../../core/brand.js';
 import { card, ok, fail, reply, row, button, payload, timestamp } from '../../core/ui.js';
@@ -113,7 +114,7 @@ const commands = [
         container.addTextDisplayComponents(
           new TextDisplayBuilder({ content: 'اضغط الزر تحت واملأ النموذج، وهنراجعه ونرد عليك في أقرب وقت.' }),
         );
-        container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: 'small' }));
+        container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
         container.addTextDisplayComponents(
           new TextDisplayBuilder({ content: questionsOf(form).map((q, i) => `**${i + 1}.** ${q.q}`).join('\n') }),
         );

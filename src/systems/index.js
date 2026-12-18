@@ -5,6 +5,7 @@ import {
   TextDisplayBuilder,
   SeparatorBuilder,
   MessageFlags,
+  SeparatorSpacingSize,
 } from 'discord.js';
 import { brand } from '../core/brand.js';
 import { card, reply, payload } from '../core/ui.js';
@@ -45,11 +46,11 @@ function helpCard() {
   container.addTextDisplayComponents(
     new TextDisplayBuilder({ content: `# ${brand.name}\nبوت كامل لإدارة مجتمع ${brand.tagline} — كل الأنظمة شغالة مجانًا.` }),
   );
-  container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: 'small' }));
+  container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
   for (const s of SYSTEMS) {
     container.addTextDisplayComponents(new TextDisplayBuilder({ content: `${s.emoji} **${s.label}**\n-# ${s.desc}` }));
   }
-  container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: 'small' }));
+  container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
   container.addTextDisplayComponents(
     new TextDisplayBuilder({ content: '-# الأوامر مكتوبة بالإنجليزي، والردود بالمصري. اعمل `/` وشوف القائمة كاملة.' }),
   );

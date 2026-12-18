@@ -14,13 +14,14 @@ import {
   StringSelectMenuBuilder,
   TextDisplayBuilder,
   ThumbnailBuilder,
+  SeparatorSpacingSize,
 } from 'discord.js';
 import { brand } from './brand.js';
 
 export const V2 = MessageFlags.IsComponentsV2;
 
 export const text = (content) => new TextDisplayBuilder({ content });
-export const divider = (spacing = 'small') => new SeparatorBuilder({ spacing, divider: true });
+export const divider = (spacing = SeparatorSpacingSize.Small) => new SeparatorBuilder({ spacing, divider: true });
 
 export function button(id, label, style = ButtonStyle.Secondary, extra = {}) {
   const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);

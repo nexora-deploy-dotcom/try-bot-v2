@@ -14,6 +14,7 @@ import {
   TextDisplayBuilder,
   SeparatorBuilder,
   MediaGalleryBuilder,
+  SeparatorSpacingSize,
 } from 'discord.js';
 import { brand } from '../../core/brand.js';
 import { bannerAttachment } from '../../core/banners.js';
@@ -332,7 +333,7 @@ function panelCard(settings) {
     container.addTextDisplayComponents(
       new TextDisplayBuilder({ content: '### هنا تذكرة الدعم الفني لمساعدتك\n-# فريق الدعم جاهز يساعدك في أسرع وقت 🎧' }),
     );
-    container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: 'small' }));
+    container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
     container.addTextDisplayComponents(
       new TextDisplayBuilder({ content: 'يرجى اختيار القسم المناسب لمساعدتك بأفضل شكل 👇' }),
     );
