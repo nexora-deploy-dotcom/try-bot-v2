@@ -43,7 +43,7 @@ const readySystems = systems.filter((s) => typeof s.onReady === 'function');
 /* ---------------------------------------------------------------- commands */
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    if (interaction.isChatInputCommand()) {
+    if (interaction.isChatInputCommand() || interaction.isContextMenuCommand()) {
       const cmd = commands.get(interaction.commandName);
       if (!cmd) return;
       await cmd.run(interaction, { client, config });

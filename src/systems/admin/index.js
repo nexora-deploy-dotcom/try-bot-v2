@@ -74,6 +74,29 @@ const commands = [
   },
   {
     data: new SlashCommandBuilder()
+      .setName('unban')
+      .setDescription('رفع حظر عضو بالـ ID')
+      .addStringOption((o) => o.setName('user_id').setDescription('ID العضو أو منشن').setRequired(true))
+      .addStringOption((o) => o.setName('reason').setDescription('السبب'))
+      .setDefaultMemberPermissions(MOD.BanMembers),
+    async run(interaction) {
+      if (!(await requirePerm(interaction, { permissions: [MOD.BanMembers] }))) return;
+      const id = interaction.options.getString('user_id').replace(/[<@!>]/g, '').trim();
+      const reason = interaction.options.getString('reason') ?? 'بدون سبب';
+      const banned = await interaction.guild.bans.fetch(id).catch(() => null);
+      if (!banned) return fail(interaction, 'مش محظور', 'مفيش حظر بالـ ID ده.');
+      await interaction.guild.members.unban(id, `${interaction.user.tag}: ${reason}`);
+      const c = await createCase({ guildId: interaction.guildId, type: 'unban', userId: id, modId: interaction.user.id, reason });
+      const settings = await getSection(interaction.guildId, 'admin');
+      await modLog(interaction.guild, { admin: settings }, caseEmbed({
+        action: 'رفع حظر', target: banned.user, moderator: interaction.user.tag, reason,
+        caseNumber: c.case_number, color: brand.colors.success,
+      }));
+      return ok(interaction, 'اترفع الحظر', `**${banned.user.tag}** يقدر يرجع السيرفر تاني.\n**رقم الحالة:** #${String(c.case_number).padStart(4, '0')}`);
+    },
+  },
+  {
+    data: new SlashCommandBuilder()
       .setName('kick')
       .setDescription('طرد عضو من السيرفر')
       .addUserOption((o) => o.setName('user').setDescription('العضو').setRequired(true))

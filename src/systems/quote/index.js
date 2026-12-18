@@ -1,5 +1,7 @@
 import {
   SlashCommandBuilder,
+  ContextMenuCommandBuilder,
+  ApplicationCommandType,
   PermissionFlagsBits,
   ChannelType,
   AttachmentBuilder,
@@ -142,6 +144,27 @@ async function postQuote(target, quote, asReply = false) {
   if (asReply && target.reply) return target.reply(body);
   return target.send(body);
 }
+
+commands.push({
+  data: new ContextMenuCommandBuilder().setName('حفظ كاقتباس').setType(ApplicationCommandType.Message),
+  async run(interaction) {
+    const message = interaction.targetMessage;
+    if (!message?.content) return fail(interaction, 'مفيش نص', 'الرسالة دي ملهاش نص يتسجل.');
+    const cfg = await getSection(interaction.guildId, 'quote');
+    const row_ = await one(
+      'INSERT INTO quotes (guild_id, text, author_id, author_name, added_by, channel_id, message_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+      [interaction.guildId, message.content.slice(0, 900), message.author.id, message.author.username, interaction.user.id, message.channelId, message.id],
+    );
+    await interaction.deferReply({ ephemeral: true });
+    const target = cfg.channel ? interaction.guild.channels.cache.get(cfg.channel) : interaction.channel;
+    if (target?.isTextBased()) await postQuote(target, row_);
+    return reply(interaction, card({
+      title: `${brand.emoji.quote} اتسجل كاقتباس`,
+      body: `**رقم الاقتباس:** \`#${row_.id}\`\n**صاحب الكلام:** ${message.author.username}`,
+      accent: brand.colors.success,
+    }));
+  },
+});
 
 export default {
   name: 'quote',
