@@ -15,13 +15,17 @@ import { memberCard } from '../../core/cards.js';
 import { welcomeCard } from '../../core/welcome-card.js';
 import { log } from '../../core/logger.js';
 
-function fill(template, member) {
+function fill(template, member, settings = {}) {
+  const channelRef = (id, fallback) => (id ? `<#${id}>` : fallback);
   return String(template ?? '')
+    .replaceAll('{member}', `<@${member.id}>`)
     .replaceAll('{user}', `<@${member.id}>`)
     .replaceAll('{user.name}', member.user.username)
     .replaceAll('{user.tag}', member.user.tag)
     .replaceAll('{server}', member.guild.name)
     .replaceAll('{count}', String(member.guild.memberCount))
+    .replaceAll('{rules}', channelRef(settings.rulesChannel, 'روم القوانين'))
+    .replaceAll('{support}', channelRef(settings.supportChannel, 'روم التذاكر'))
     .replaceAll('{created}', `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`);
 }
 
@@ -164,7 +168,7 @@ export default {
     if (channelId) {
       const channel = member.guild.channels.cache.get(channelId);
       if (channel?.isTextBased()) {
-        const text = fill(settings.message, member);
+        const text = fill(settings.message, member, settings);
         if (settings.card) {
           await sendCardMessage(channel, { member, text, subtitle: 'أهلاً بيك معانا', kind: 'welcome' });
         } else {
@@ -176,7 +180,7 @@ export default {
       await member
         .send(payload(card({
           title: `أهلاً بيك في ${member.guild.name}`,
-          body: 'نوّر السيرفر ✨\nاقرا القوانين الأول وبعدها شارك معانا.',
+          body: fill(settings.message, member, settings),
           accent: brand.colors.primary,
           footer: brand.footer,
         })))
@@ -192,7 +196,7 @@ export default {
     if (!channelId) return;
     const channel = member.guild.channels.cache.get(channelId);
     if (!channel?.isTextBased()) return;
-    const text = fill(leave.message, member);
+    const text = fill(leave.message, member, settings);
     if (leave.card) {
       await sendCardMessage(channel, { member, text, subtitle: 'ساب السيرفر', kind: 'leave' });
     } else {

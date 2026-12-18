@@ -61,7 +61,15 @@ export const defaultGuildConfig = {
   welcome: {
     enabled: true,
     channel: null,
-    message: 'أهلاً بيك يا {user} في {server} 🎉\nانت العضو رقم {count}',
+    rulesChannel: null,
+    supportChannel: null,
+    message:
+      '{user} نوّرت السيرفر 💙\n' +
+      '**WELCOME TO TRY ✦**\n' +
+      'أصبح العدد (بوجودك) {count}\n' +
+      'لا تنسى تشيك القوانين — {rules}\n' +
+      'واجهتك مشكلة؟ توجه إلى التذاكر — {support}\n' +
+      'سرّنا بمعرفتك، نتمنى لك يوم جميل',
     card: true,
     dm: false,
     leave: { enabled: true, channel: null, message: '**{user}** ساب السيرفر 👋', card: false },

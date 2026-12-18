@@ -1,7 +1,8 @@
 {
+  "mode": "plate",
   "template": "welcome-card.png",
-  "avatar": { "cx": 1230, "cy": 450, "r": 200, "ringWidth": 0, "ringColor": "#3d8bfd" },
-  "name": { "x": 660, "y": 400, "maxWidth": 620, "size": 92, "weight": "bold", "family": "Almarai", "color": "#ffffff", "align": "right" },
-  "number": { "x": 660, "y": 500, "maxWidth": 620, "size": 46, "weight": "bold", "family": "Almarai", "color": "#eaf1ff", "align": "right", "text": "العضو رقم {count}" },
-  "handle": { "x": 660, "y": 566, "maxWidth": 620, "size": 34, "weight": "regular", "family": "Almarai", "color": "#9fb3d1", "align": "right", "text": "@{tag}" }
+  "avatar": { "cx": 1208, "cy": 450, "r": 211, "ringWidth": 0 },
+  "name": { "x": 115, "y": 599, "maxWidth": 712, "size": 60, "weight": 800, "family": "Almarai", "color": "#ffffff" },
+  "number": { "x": 115, "y": 608, "gap": 22, "size": 34, "weight": 600, "family": "Almarai", "color": "#7FD0FF" },
+  "rule": { "x": 115, "y": 668, "minEnd": 545, "wideEnd": 170, "wideAfter": 430, "color": "#6aa8ff", "height": 2 }
 }

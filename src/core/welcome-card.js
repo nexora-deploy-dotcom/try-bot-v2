@@ -127,9 +127,46 @@ export async function welcomeCard({ avatarUrl, name, tag, memberCount }) {
     ctx.restore();
   };
 
-  drawSlot(layout.name, name);
-  drawSlot(layout.number, (layout.number?.text ?? 'العضو رقم {count}').replace('{count}', String(memberCount ?? '')));
-  drawSlot(layout.handle, (layout.handle?.text ?? '@{tag}').replace('{tag}', tag ?? ''));
+  if (layout.mode === 'plate') {
+    // Designed plate: name at the left, member number placed right after it,
+    // and the thin rule under them extended when the name runs long.
+    const n = layout.name;
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 3;
+    let size = n.size;
+    ctx.font = `${cssWeight(n.weight)} ${size}px ${n.family}`;
+    while (ctx.measureText(name).width > n.maxWidth && size > 24) {
+      size -= 2;
+      ctx.font = `${cssWeight(n.weight)} ${size}px ${n.family}`;
+    }
+    const nameWidth = ctx.measureText(name).width;
+    ctx.fillStyle = n.color;
+    ctx.fillText(name, n.x, n.y);
+    ctx.restore();
+
+    const num = layout.number;
+    const numberText = `العضو رقم ${Number(memberCount ?? 0).toLocaleString('en-US')}`;
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${cssWeight(num.weight)} ${num.size}px ${num.family}`;
+    ctx.fillStyle = num.color;
+    ctx.fillText(numberText, n.x + nameWidth + num.gap, num.y);
+    ctx.restore();
+
+    const rule = layout.rule;
+    const end = nameWidth > rule.wideAfter ? n.x + nameWidth + rule.wideEnd : rule.minEnd;
+    ctx.fillStyle = rule.color;
+    ctx.fillRect(rule.x, rule.y, end - rule.x, rule.height);
+  } else {
+    drawSlot(layout.name, name);
+    drawSlot(layout.number, (layout.number?.text ?? 'العضو رقم {count}').replace('{count}', String(memberCount ?? '')));
+    drawSlot(layout.handle, (layout.handle?.text ?? '@{tag}').replace('{tag}', tag ?? ''));
+  }
 
   return canvas.toBuffer('image/png');
 }

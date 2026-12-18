@@ -7,7 +7,9 @@ export const SECTIONS = {
     fields: [
       { path: 'enabled', label: 'تشغيل نظام الترحيب', type: 'toggle' },
       { path: 'channel', label: 'روم الترحيب', type: 'channel' },
-      { path: 'message', label: 'نص الترحيب', type: 'textarea', hint: 'المتغيرات: {user} {user.name} {server} {count} {created}' },
+      { path: 'message', label: 'نص الترحيب', type: 'textarea', hint: 'المتغيرات: {user} {member} {user.name} {server} {count} {rules} {support} {created}' },
+      { path: 'rulesChannel', label: 'روم القوانين', type: 'channel' },
+      { path: 'supportChannel', label: 'روم التذاكر', type: 'channel' },
       { path: 'card', label: 'إظهار كارت الصورة', type: 'toggle' },
       { path: 'dm', label: 'إرسال ترحيب في الخاص', type: 'toggle' },
       { path: 'leave.enabled', label: 'تشغيل رسالة الوداع', type: 'toggle' },
