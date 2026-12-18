@@ -457,7 +457,14 @@ export default {
       "SELECT * FROM tickets WHERE guild_id = $1 AND user_id = $2 AND status = 'open' LIMIT 1",
       [guild.id, interaction.user.id],
     );
-    if (existing) return fail(interaction, 'عندك تذكرة مفتوحة', `تذكرتك المفتوحة: <#${existing.channel_id}>`);
+    if (existing) {
+      // A channel deleted by hand leaves the row open and locks the member out
+      // of the panel forever. Self-heal instead of blocking.
+      const alive = await guild.channels.fetch(existing.channel_id).catch(() => null);
+      if (alive) return fail(interaction, 'عندك تذكرة مفتوحة', `تذكرتك المفتوحة: <#${existing.channel_id}>`);
+      await query("UPDATE tickets SET status = 'deleted' WHERE id = $1", [existing.id]).catch(() => {});
+      log.warn(`closed stale ticket ${existing.id} (channel ${existing.channel_id} is gone)`);
+    }
 
     const type = settings.types?.find((t) => t.id === interaction.values[0]) ?? { id: 'support', label: 'دعم فني' };
 

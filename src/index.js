@@ -162,7 +162,8 @@ client.once(Events.ClientReady, async () => {
   }
   registerSystemJobs(client);
   startJobs();
-  log.info(`READY - ${commands.size} commands, ${systems.length} systems`);
+  const build = (process.env.RENDER_GIT_COMMIT || 'dev').slice(0, 7);
+  log.info(`READY - ${commands.size} commands, ${systems.length} systems - build ${build}`);
 });
 
 /* -------------------------------------------------------------------- boot */

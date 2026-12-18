@@ -33,7 +33,7 @@ export const config = {
   guildId: process.env.GUILD_ID ?? '',
   publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, ''),
   port: num(process.env.PORT, 3000),
-  keepAliveMinutes: num(process.env.KEEPALIVE_MINUTES, 10),
+  keepAliveMinutes: num(process.env.KEEPALIVE_MINUTES, 5),
   ai: {
     apiKey: process.env.GROQ_API_KEY ?? '',
     model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
