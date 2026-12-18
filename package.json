@@ -1,0 +1,21 @@
+{
+  "name": "try-bot-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TRY BOT v2 - full Discord community bot for the TRY Community server (free hosting: Render + Neon)",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "migrate": "node src/db/migrate.js",
+    "deploy-commands": "node src/core/commands.js --deploy",
+    "fetch-hadith": "node scripts/fetch-hadith.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "discord.js": "^14.28.1",
+    "express": "^5.1.0",
+    "pg": "^8.16.3",
+    "rss-parser": "^3.13.0"
+  }
+}

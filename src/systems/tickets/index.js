@@ -1,0 +1,576 @@
+import {
+  SlashCommandBuilder,
+  PermissionFlagsBits,
+  ChannelType,
+  ButtonStyle,
+  ButtonBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  AttachmentBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  MediaGalleryBuilder,
+} from 'discord.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { brand } from '../../core/brand.js';
+import { card, ok, fail, reply, row, button, select, payload } from '../../core/ui.js';
+import { requirePerm } from '../../core/permissions.js';
+import { getSection, setSection } from '../../db/guild-config.js';
+import { one, query, many } from '../../db/pool.js';
+import { log } from '../../core/logger.js';
+
+const fmt = (n) => `#${String(n).padStart(4, '0')}`;
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ART = {
+  ticket: join(here, '..', '..', '..', 'assets', 'art', 'ticket-banner.jpg'),
+  rules: join(here, '..', '..', '..', 'assets', 'art', 'rules-banner.jpg'),
+};
+
+/** Load a banner once and hand it back as an attachment (or null when missing). */
+function banner(kind) {
+  try {
+    return new AttachmentBuilder(readFileSync(ART[kind]), { name: `${kind}-banner.jpg` });
+  } catch {
+    return null;
+  }
+}
+
+function bannerContainer(kind, build) {
+  const file = banner(kind);
+  const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
+  build(container, file ? `attachment://${kind}-banner.jpg` : null);
+  return { components: [container], files: file ? [file] : [], flags: payload().flags };
+}
+
+async function nextNumber(guildId) {
+  const row = await one(
+    `INSERT INTO ticket_counters (guild_id, next_number) VALUES ($1, 2)
+     ON CONFLICT (guild_id) DO UPDATE SET next_number = ticket_counters.next_number + 1
+     RETURNING next_number - 1 AS number`,
+    [guildId],
+  );
+  return row.number;
+}
+
+async function ticketFor(channelId) {
+  return one("SELECT * FROM tickets WHERE channel_id = $1 AND status <> 'deleted' ORDER BY id DESC LIMIT 1", [channelId]);
+}
+
+function ticketButtons(ticket) {
+  if (ticket.status === 'open') {
+    return [
+      row(
+        button('ticket:claim', ticket.claimed_by ? 'مسحوبة' : 'استلام', ButtonStyle.Primary, { emoji: '🙋', disabled: Boolean(ticket.claimed_by) }),
+        button('ticket:close', 'إغلاق', ButtonStyle.Danger, { emoji: '🔒' }),
+      ),
+      row(
+        button('ticket:add', 'إضافة عضو', ButtonStyle.Secondary, { emoji: '➕' }),
+        button('ticket:rename', 'تسمية', ButtonStyle.Secondary, { emoji: '✏️' }),
+        button('ticket:transcript', 'نسخة المحادثة', ButtonStyle.Secondary, { emoji: '📄' }),
+      ),
+    ];
+  }
+  return [
+    row(
+      button('ticket:reopen', 'إعادة فتح', ButtonStyle.Success, { emoji: '🔓' }),
+      button('ticket:transcript', 'نسخة المحادثة', ButtonStyle.Secondary, { emoji: '📄' }),
+      button('ticket:delete', 'مسح الروم', ButtonStyle.Danger, { emoji: '🗑️' }),
+    ),
+  ];
+}
+
+function ticketCard(ticket, guild) {
+  const type = ticket.type ?? 'support';
+  return card({
+    title: `## Ticket ${fmt(ticket.number)}`,
+    body: 'لمساعدتك، يرجى ذكر سبب فتح التذكرة وانتظار رد طاقم الدعم الفني في أسرع وقت.\nيرجى عدم الإزعاج بالمنشن لمساعدتك بشكل أسرع.',
+    fields: [
+      `**النوع:** ${type}`,
+      `**صاحب التذكرة:** <@${ticket.user_id}>`,
+      ticket.claimed_by ? `**المسؤول:** <@${ticket.claimed_by}>` : '**المسؤول:** لسه محدش استلم',
+      `**الحالة:** ${ticket.status === 'open' ? '🟢 مفتوحة' : '🔴 مقفولة'}`,
+    ],
+    rows: ticketButtons(ticket),
+    footer: `${brand.footer} - ${guild?.name ?? ''}`,
+  });
+}
+
+async function buildTranscript(channel, ticket) {
+  const collected = [];
+  let lastId = null;
+  for (let i = 0; i < 20; i++) {
+    const options = { limit: 100 };
+    if (lastId) options.before = lastId;
+    const batch = await channel.messages.fetch(options).catch(() => null);
+    if (!batch || batch.size === 0) break;
+    collected.push(...batch.values());
+    lastId = batch.last().id;
+    if (batch.size < 100) break;
+  }
+  collected.sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const lines = collected.map((m) => {
+    const time = new Date(m.createdTimestamp).toISOString().replace('T', ' ').slice(0, 16);
+    const files = m.attachments.size ? ` [${m.attachments.size} attachment(s)]` : '';
+    return `<div class="m"><span class="t">${time}</span> <b>${esc(m.author.tag)}</b>: ${esc(m.content)}${files}</div>`;
+  });
+  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${fmt(ticket.number)}</title>
+<style>body{font-family:system-ui,'Segoe UI',Tahoma,sans-serif;background:#0b1b3a;color:#eaf1ff;padding:28px;line-height:1.7}
+h1{color:#8fc0ff;font-size:22px}.m{padding:8px 0;border-bottom:1px solid #1e3358}.t{color:#7f9ac4;font-size:12px;margin-inline-end:8px}
+b{color:#9fd0ff}</style></head><body>
+<h1>${brand.name} - ${fmt(ticket.number)} - ${esc(ticket.type)}</h1>
+<p>صاحب التذكرة: ${esc(ticket.user_id)} - الحالة: ${esc(ticket.status)} - ${collected.length} رسالة</p>
+${lines.join('\n')}</body></html>`;
+  return { html, count: collected.length };
+}
+
+const DEFAULT_APPLY_QUESTIONS = [
+  'اسمك وسنك؟',
+  'امتى بتكون متاح يوميًا؟',
+  'ليه عايز تنضم لفريق الإدارة؟',
+  'إيه خبرتك السابقة في إدارة السيرفرات؟',
+  'إيه اللي هتضيفه للسيرفر؟',
+];
+
+/** Create the private numbered channel plus its tickets row. */
+async function createTicketChannel(interaction, settings, type, { subject = null, number = null } = {}) {
+  const guild = interaction.guild;
+  const ticketNumber = number ?? (await nextNumber(guild.id));
+  const parent = settings.categoryId ? guild.channels.cache.get(settings.categoryId) : null;
+  const staffRole = settings.staffRoleId ? guild.roles.cache.get(settings.staffRoleId) : null;
+
+  const overwrites = [
+    { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+    {
+      id: interaction.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.AttachFiles,
+      ],
+    },
+  ];
+  if (staffRole) {
+    overwrites.push({
+      id: staffRole.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageMessages,
+      ],
+    });
+  }
+
+  const channel = await guild.channels.create({
+    name: `ticket-${String(ticketNumber).padStart(4, '0')}`,
+    type: ChannelType.GuildText,
+    parent: parent ?? undefined,
+    topic: `تذكرة ${fmt(ticketNumber)} - ${type.label} - ${interaction.user.tag}`,
+    permissionOverwrites: overwrites,
+  });
+
+  const ticket = await one(
+    `INSERT INTO tickets (guild_id, number, channel_id, user_id, type, subject)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [guild.id, ticketNumber, channel.id, interaction.user.id, type.id, subject],
+  );
+
+  return { channel, ticket, number: ticketNumber };
+}
+
+async function logTicket(guild, settings, ticket, type, user) {
+  const logChannel = settings.logChannelId ? guild.channels.cache.get(settings.logChannelId) : null;
+  if (!logChannel?.isTextBased()) return;
+  await logChannel
+    .send(payload(card({
+      title: `تذكرة جديدة ${fmt(ticket.number)}`,
+      body: `**العضو:** <@${user.id}>\n**النوع:** ${type.label}\n**الروم:** <#${ticket.channel_id}>`,
+      accent: brand.colors.primary,
+    })))
+    .catch(() => {});
+}
+
+const commands = [
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticket')
+      .setDescription('نظام التذاكر')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+      .addSubcommand((s) =>
+        s
+          .setName('setup')
+          .setDescription('إنشاء لوحة التذاكر')
+          .addChannelOption((o) => o.setName('channel').setDescription('روم اللوحة').addChannelTypes(ChannelType.GuildText).setRequired(true))
+          .addChannelOption((o) => o.setName('category').setDescription('كاتيجوري التذاكر').addChannelTypes(ChannelType.GuildCategory).setRequired(true))
+          .addRoleOption((o) => o.setName('staff').setDescription('رتبة فريق الدعم').setRequired(true))
+          .addChannelOption((o) => o.setName('log').setDescription('روم سجل التذاكر').addChannelTypes(ChannelType.GuildText)),
+      )
+      .addSubcommand((s) => s.setName('panel').setDescription('إعادة إرسال لوحة التذاكر'))
+      .addSubcommand((s) =>
+        s
+          .setName('close')
+          .setDescription('إغلاق التذكرة الحالية')
+          .addStringOption((o) => o.setName('reason').setDescription('سبب الإغلاق')),
+      )
+      .addSubcommand((s) => s.setName('stats').setDescription('إحصائيات التذاكر')),
+    async run(interaction) {
+      const sub = interaction.options.getSubcommand();
+      const guildId = interaction.guildId;
+
+      if (sub === 'setup') {
+        if (!(await requirePerm(interaction, { adminOnly: true }))) return;
+        const channel = interaction.options.getChannel('channel');
+        const category = interaction.options.getChannel('category');
+        const staff = interaction.options.getRole('staff');
+        const logChannel = interaction.options.getChannel('log');
+        await setSection(guildId, 'tickets', {
+          enabled: true,
+          categoryId: category.id,
+          staffRoleId: staff.id,
+          logChannelId: logChannel?.id ?? null,
+          panelChannelId: channel.id,
+        });
+        const settings = await getSection(guildId, 'tickets');
+        await channel.send(panelCard(settings));
+        return ok(interaction, 'اللوحة جاهزة', `التذاكر هتتفتح في كاتيجوري **${category.name}** وفريق الدعم **${staff.name}**.`);
+      }
+
+      if (sub === 'panel') {
+        if (!(await requirePerm(interaction, { adminOnly: true }))) return;
+        const settings = await getSection(guildId, 'tickets');
+        await interaction.channel.send(panelCard(settings));
+        return ok(interaction, 'تم', 'اللوحة اتبعتت.');
+      }
+
+      if (sub === 'close') {
+        const ticket = await ticketFor(interaction.channelId);
+        if (!ticket) return fail(interaction, 'مش تذكرة', 'الروم ده مش تذكرة.');
+        const reason = interaction.options.getString('reason') ?? 'بدون سبب';
+        await closeTicket(interaction, ticket, reason);
+        return;
+      }
+
+      if (sub === 'stats') {
+        const rows = await many(
+          `SELECT status, count(*)::int AS n FROM tickets WHERE guild_id = $1 GROUP BY status`,
+          [guildId],
+        );
+        const open = rows.find((r) => r.status === 'open')?.n ?? 0;
+        const closed = rows.find((r) => r.status === 'closed')?.n ?? 0;
+        const total = rows.reduce((a, r) => a + r.n, 0);
+        return reply(interaction, card({
+          title: 'إحصائيات التذاكر',
+          body: `**المفتوحة:** ${open}\n**المقفولة:** ${closed}\n**الإجمالي:** ${total}`,
+        }));
+      }
+    },
+  },
+];
+
+function panelCard(settings) {
+  const types = settings.types ?? [];
+  return bannerContainer('ticket', (container, imageUrl) => {
+    container.addTextDisplayComponents(new TextDisplayBuilder({ content: '## الدعم الفني' }));
+    if (imageUrl) {
+      container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: imageUrl } }));
+    }
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder({ content: '### هنا تذكرة الدعم الفني لمساعدتك\n-# فريق الدعم جاهز يساعدك في أسرع وقت 🎧' }),
+    );
+    container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: 'small' }));
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder({ content: 'يرجى اختيار القسم المناسب لمساعدتك بأفضل شكل 👇' }),
+    );
+    container.addActionRowComponents(
+      new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId('ticket:create')
+          .setPlaceholder('اختر نوع التكت...')
+          .addOptions(
+            types.slice(0, 25).map((t) => ({
+              label: t.label.slice(0, 100),
+              value: t.id,
+              description: t.description?.slice(0, 100),
+              emoji: t.emoji,
+            })),
+          ),
+      ),
+    );
+    container.addActionRowComponents(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('ticket:rules').setLabel('القوانين').setStyle(ButtonStyle.Secondary).setEmoji('📜'),
+      ),
+    );
+    container.addTextDisplayComponents(new TextDisplayBuilder({ content: `-# ${brand.footer}` }));
+  });
+}
+
+async function closeTicket(interaction, ticket, reason) {
+  const channel = interaction.channel;
+  await query("UPDATE tickets SET status = 'closed', closed_at = now(), closed_by = $2 WHERE id = $1", [ticket.id, interaction.user.id]);
+  const updated = { ...ticket, status: 'closed' };
+  await channel.permissionOverwrites.edit(ticket.user_id, { SendMessages: false }).catch(() => {});
+  await channel.setName(`closed-${String(ticket.number).padStart(4, '0')}`).catch(() => {});
+  await channel.send(payload(card({
+    title: `${brand.emoji.check} التذكرة اتقفلت`,
+    body: `**بواسطة:** <@${interaction.user.id}>\n**السبب:** ${reason}`,
+    rows: ticketButtons(updated),
+    accent: brand.colors.muted,
+  })));
+  const settings = await getSection(interaction.guildId, 'tickets');
+  const logChannel = settings.logChannelId ? interaction.guild.channels.cache.get(settings.logChannelId) : null;
+  if (logChannel?.isTextBased()) {
+    const { html, count } = await buildTranscript(channel, ticket);
+    await logChannel
+      .send({
+        content: `تذكرة ${fmt(ticket.number)} اتقفلت - ${count} رسالة - <@${ticket.user_id}>`,
+        files: [new AttachmentBuilder(Buffer.from(html, 'utf8'), { name: `ticket-${ticket.number}.html` })],
+      })
+      .catch(() => {});
+  }
+  await query('UPDATE tickets SET transcript = $2 WHERE id = $1', [ticket.id, `closed by ${interaction.user.tag}: ${reason}`]);
+}
+
+export default {
+  name: 'tickets',
+  commands,
+
+  async onSelect(interaction) {
+    if (interaction.customId !== 'ticket:create') return;
+    const guild = interaction.guild;
+    const settings = await getSection(guild.id, 'tickets');
+    if (!settings.enabled) return fail(interaction, 'التذاكر مقفولة', 'نظام التذاكر متوقف حاليًا.');
+
+    const blacklisted = await one('SELECT 1 FROM ticket_blacklist WHERE guild_id = $1 AND user_id = $2', [guild.id, interaction.user.id]);
+    if (blacklisted) return fail(interaction, 'ممنوع', 'مش مسموحلك تفتح تذاكر. كلّم الإدارة.');
+
+    const existing = await one(
+      "SELECT * FROM tickets WHERE guild_id = $1 AND user_id = $2 AND status = 'open' LIMIT 1",
+      [guild.id, interaction.user.id],
+    );
+    if (existing) return fail(interaction, 'عندك تذكرة مفتوحة', `تذكرتك المفتوحة: <#${existing.channel_id}>`);
+
+    const type = settings.types?.find((t) => t.id === interaction.values[0]) ?? { id: 'support', label: 'دعم فني' };
+
+    // "تقديم إدارة" goes through the application form first, so an accepted
+    // applicant lands in the staff flow instead of a dead end.
+    if (type.id === 'apply') {
+      const form = await one('SELECT * FROM application_forms WHERE guild_id = $1 AND active ORDER BY id DESC LIMIT 1', [guild.id]);
+      const questions = (form?.questions?.length ? form.questions.map((q) => q.q) : DEFAULT_APPLY_QUESTIONS).slice(0, 5);
+      const modal = new ModalBuilder().setCustomId('ticket:apply_modal').setTitle('تقديم إدارة');
+      for (const [i, q] of questions.entries()) {
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(
+            new TextInputBuilder()
+              .setCustomId(`q${i}`)
+              .setLabel(q.slice(0, 45))
+              .setStyle(TextInputStyle.Paragraph)
+              .setRequired(true)
+              .setMaxLength(900),
+          ),
+        );
+      }
+      return interaction.showModal(modal);
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    const { channel, ticket } = await createTicketChannel(interaction, settings, type);
+    await channel.send(payload(ticketCard(ticket, guild)));
+    await reply(interaction, card({
+      title: `${brand.emoji.check} تذكرتك اتفتحت`,
+      body: `التذكرة: <#${channel.id}>\nالرقم: ${fmt(ticket.number)}`,
+      accent: brand.colors.success,
+    }));
+    await logTicket(guild, settings, ticket, type, interaction.user);
+  },
+
+  async onButton(interaction) {
+    const action = interaction.customId.split(':')[1];
+
+    if (action === 'rules') {
+      return interaction.reply(bannerContainer('rules', (container, imageUrl) => {
+        container.addTextDisplayComponents(new TextDisplayBuilder({ content: '## قوانين التذاكر' }));
+        if (imageUrl) {
+          container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: imageUrl } }));
+        }
+        container.addTextDisplayComponents(
+          new TextDisplayBuilder({
+            content: [
+              '**1.** افتح تذكرة واحدة بس في نفس الوقت.',
+              '**2.** اكتب سبب فتح التذكرة بوضوح من أول رسالة.',
+              '**3.** ممنوع منشن الإدارة أكثر من مرة، الرد بيجي في أقرب وقت.',
+              '**4.** ممنوع الإساءة أو السبام داخل التذاكر.',
+              '**5.** التذكرة بتتقفل لو صاحبها سابها أكتر من 24 ساعة.',
+              '**6.** اللي يفتح تذاكر وهمية بيتعرض للمنع من النظام.',
+            ].join('\n'),
+          }),
+        );
+        container.addTextDisplayComponents(new TextDisplayBuilder({ content: `-# ${brand.footer}` }));
+      }));
+    }
+
+    const ticket = await ticketFor(interaction.channelId);
+    if (!ticket) return fail(interaction, 'مش تذكرة', 'الروم ده مش تذكرة.');
+    const settings = await getSection(interaction.guildId, 'tickets');
+    const isStaff =
+      interaction.member.permissions.has(PermissionFlagsBits.ManageChannels) ||
+      (settings.staffRoleId && interaction.member.roles.cache.has(settings.staffRoleId));
+    const isOwner = interaction.user.id === ticket.user_id;
+
+    if (action === 'claim') {
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'الاستلام لفريق الدعم بس.');
+      if (ticket.claimed_by) return fail(interaction, 'مسحوبة', `التذكرة دي مسحوبة بـ <@${ticket.claimed_by}>.`);
+      await query('UPDATE tickets SET claimed_by = $2 WHERE id = $1', [ticket.id, interaction.user.id]);
+      if (settings.staffRoleId) {
+        await interaction.channel.permissionOverwrites
+          .edit(settings.staffRoleId, { ViewChannel: false }, { reason: 'Ticket claimed' })
+          .catch(() => {});
+      }
+      await interaction.channel.permissionOverwrites
+        .edit(interaction.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true })
+        .catch(() => {});
+      return reply(interaction, card({
+        title: 'التذكرة اتسحبت',
+        body: `**<@${interaction.user.id}>** مسؤول التذكرة دي دلوقتي.\nباقي الفريق مش هيشوفها غير لو ضفتهم بـ "إضافة عضو".`,
+        accent: brand.colors.success,
+      }), { ephemeral: false });
+    }
+
+    if (action === 'add') {
+      if (!isStaff && !isOwner) return fail(interaction, 'مش مسموح', 'الإضافة لفريق الدعم أو صاحب التذكرة.');
+      const modal = new ModalBuilder().setCustomId('ticket:add_modal').setTitle('إضافة عضو للتذكرة');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('user_id').setLabel('ID العضو أو منشن').setStyle(TextInputStyle.Short).setRequired(true),
+        ),
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (action === 'rename') {
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'التسمية لفريق الدعم.');
+      const modal = new ModalBuilder().setCustomId('ticket:rename_modal').setTitle('تسمية التذكرة');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('name').setLabel('الاسم الجديد').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(90),
+        ),
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (action === 'transcript') {
+      await interaction.deferReply({ ephemeral: true });
+      const { html, count } = await buildTranscript(interaction.channel, ticket);
+      return interaction.editReply({
+        content: `نسخة المحادثة (${count} رسالة)`,
+        files: [new AttachmentBuilder(Buffer.from(html, 'utf8'), { name: `ticket-${ticket.number}.html` })],
+      });
+    }
+
+    if (action === 'close') {
+      if (!isStaff && !isOwner) return fail(interaction, 'مش مسموح', 'الإغلاق لفريق الدعم أو صاحب التذكرة.');
+      await interaction.deferReply({ ephemeral: true });
+      await closeTicket(interaction, ticket, `أغلقتها بواسطة ${interaction.user.tag}`);
+      return interaction.editReply({ content: 'التذكرة اتقفلت ✅' }).catch(() => {});
+    }
+
+    if (action === 'reopen') {
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'إعادة الفتح لفريق الدعم.');
+      await query("UPDATE tickets SET status = 'open', closed_at = NULL WHERE id = $1", [ticket.id]);
+      if (settings.staffRoleId) {
+        await interaction.channel.permissionOverwrites
+          .edit(settings.staffRoleId, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true })
+          .catch(() => {});
+      }
+      await interaction.channel.permissionOverwrites
+        .edit(ticket.user_id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true })
+        .catch(() => {});
+      await interaction.channel.setName(`ticket-${String(ticket.number).padStart(4, '0')}`).catch(() => {});
+      return reply(interaction, card({ title: 'التذكرة اتفتحت تاني', body: 'كمّلوا من هنا 👌', accent: brand.colors.success }), { ephemeral: false });
+    }
+
+    if (action === 'delete') {
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'المسح لفريق الدعم.');
+      await query("UPDATE tickets SET status = 'deleted' WHERE id = $1", [ticket.id]);
+      await reply(interaction, card({ title: 'الروم هيتمسح', body: 'بعد 5 ثواني.', accent: brand.colors.danger }));
+      setTimeout(() => interaction.channel.delete().catch(() => {}), 5000);
+      return;
+    }
+  },
+
+  async onModal(interaction) {
+    const action = interaction.customId.split(':')[1];
+
+    if (action === 'apply_modal') {
+      const guild = interaction.guild;
+      const settings = await getSection(guild.id, 'tickets');
+      const form = await one('SELECT * FROM application_forms WHERE guild_id = $1 AND active ORDER BY id DESC LIMIT 1', [guild.id]);
+      const questions = (form?.questions?.length ? form.questions.map((q) => q.q) : DEFAULT_APPLY_QUESTIONS).slice(0, 5);
+      const answers = questions.map((q, i) => ({ q, a: interaction.fields.getTextInputValue(`q${i}`) }));
+      const app = await one(
+        'INSERT INTO applications (guild_id, form_id, user_id, answers) VALUES ($1,$2,$3,$4) RETURNING *',
+        [guild.id, form?.id ?? null, interaction.user.id, JSON.stringify(answers)],
+      );
+      const type = settings.types?.find((t) => t.id === 'apply') ?? { id: 'apply', label: 'تقديم إدارة' };
+      const { channel, ticket } = await createTicketChannel(interaction, settings, type, { subject: `application #${app.id}` });
+      await query('UPDATE applications SET ticket_channel_id = $2 WHERE id = $1', [app.id, channel.id]);
+
+      const answersBody = answers.map((a, i) => `**${i + 1}. ${a.q}**\n${a.a || '—'}`).join('\n\n');
+      await channel.send(payload(card({
+        title: `${brand.emoji.mail} تقديم إدارة - #${app.id}`,
+        body: `**المتقدم:** <@${interaction.user.id}>\n**التذكرة:** ${fmt(ticket.number)}\n\n${answersBody.slice(0, 3200)}`,
+        rows: [
+          row(
+            button(`app:accept:${app.id}`, 'قبول', ButtonStyle.Success, { emoji: '✅' }),
+            button(`app:deny:${app.id}`, 'رفض', ButtonStyle.Danger, { emoji: '❌' }),
+          ),
+        ],
+        footer: 'قبول التقديم بيضيف الرتبة ويحوّل التذكرة لمسار فريق الإدارة',
+      })));
+      await logTicket(guild, settings, ticket, type, interaction.user);
+      return reply(interaction, card({
+        title: `${brand.emoji.check} تقديمك وصل`,
+        body: `تقديمك اتفتح في تذكرة: <#${channel.id}>\nرقم التقديم: \`#${app.id}\`\nهنراجعه ونرد عليك قريب.`,
+        accent: brand.colors.success,
+      }));
+    }
+
+    const ticket = await ticketFor(interaction.channelId);
+    if (!ticket) return fail(interaction, 'مش تذكرة', 'الروم ده مش تذكرة.');
+
+    if (action === 'add_modal') {
+      const raw = interaction.fields.getTextInputValue('user_id').trim();
+      const id = raw.replace(/[<@!>]/g, '');
+      const member = await interaction.guild.members.fetch(id).catch(() => null);
+      if (!member) return fail(interaction, 'مش لاقيه', 'مفيش عضو بالـ ID ده.');
+      await interaction.channel.permissionOverwrites
+        .edit(member.id, {
+          ViewChannel: true,
+          SendMessages: true,
+          ReadMessageHistory: true,
+          AttachFiles: true,
+        })
+        .catch(() => {});
+      return reply(interaction, card({
+        title: 'اتضاف',
+        body: `<@${member.id}> بقى شايف التذكرة ويقدر يكتب فيها.`,
+        accent: brand.colors.success,
+      }), { ephemeral: false });
+    }
+
+    if (action === 'rename_modal') {
+      const name = interaction.fields.getTextInputValue('name').trim();
+      await interaction.channel.setName(name.slice(0, 90)).catch(() => {});
+      return reply(interaction, card({ title: 'الاسم اتغير', body: `الروم بقى **${name}**`, accent: brand.colors.success }), { ephemeral: false });
+    }
+  },
+};
