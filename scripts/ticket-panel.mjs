@@ -7,7 +7,7 @@ import { defaultGuildConfig } from '../src/core/brand.js';
 export async function buildTicketPanel(guild) {
   const types = defaultGuildConfig.tickets.types ?? [];
   const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
-  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: `${config.publicUrl}/art/banner-ticket.jpg` } }));
+  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: `${config.artBaseUrl}/banner-ticket.jpg` } }));
   container.addTextDisplayComponents(new TextDisplayBuilder({ content: '### هنا تذكرة الدعم الفني لمساعدتك\n-# فريق الدعم جاهز يساعدك في أسرع وقت 🎧' }));
   container.addSeparatorComponents(new SeparatorBuilder({ divider: true, spacing: SeparatorSpacingSize.Small }));
   container.addTextDisplayComponents(new TextDisplayBuilder({ content: 'يرجى اختيار القسم المناسب لمساعدتك بأفضل شكل 👇' }));
