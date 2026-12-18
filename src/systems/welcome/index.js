@@ -12,6 +12,7 @@ import { card, ok, fail, reply, payload } from '../../core/ui.js';
 import { requirePerm } from '../../core/permissions.js';
 import { getSection, setSection } from '../../db/guild-config.js';
 import { memberCard } from '../../core/cards.js';
+import { welcomeCard } from '../../core/welcome-card.js';
 import { log } from '../../core/logger.js';
 
 function fill(template, member) {
@@ -26,18 +27,34 @@ function fill(template, member) {
 
 async function sendCardMessage(channel, { member, text, subtitle, kind }) {
   let buffer = null;
-  try {
-    buffer = await memberCard({
-      avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 512 }),
-      name: member.user.globalName || member.user.username,
-      subtitle,
-      serverName: member.guild.name,
-      memberCount: member.guild.memberCount,
-      kind,
-      accent: kind === 'leave' ? '#6b7a90' : brand.colors.primary,
-    });
-  } catch (err) {
-    log.warn('card render failed', err.message);
+  // Join card uses the designed template: avatar composited into its circle,
+  // name and member number drawn into its slots.
+  if (kind === 'welcome') {
+    try {
+      buffer = await welcomeCard({
+        avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 512 }),
+        name: member.displayName || member.user.globalName || member.user.username,
+        tag: member.user.username,
+        memberCount: member.guild.memberCount,
+      });
+    } catch (err) {
+      log.warn('welcome template card failed, falling back', err.message);
+    }
+  }
+  if (!buffer) {
+    try {
+      buffer = await memberCard({
+        avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 512 }),
+        name: member.user.globalName || member.user.username,
+        subtitle,
+        serverName: member.guild.name,
+        memberCount: member.guild.memberCount,
+        kind,
+        accent: kind === 'leave' ? '#6b7a90' : brand.colors.primary,
+      });
+    } catch (err) {
+      log.warn('card render failed', err.message);
+    }
   }
   if (!buffer) return channel.send({ content: text }).catch(() => null);
 
