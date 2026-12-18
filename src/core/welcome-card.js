@@ -23,6 +23,8 @@ function fonts() {
     ['Almarai-Bold.ttf', 'Almarai'],
     ['Almarai-ExtraBold.ttf', 'Almarai'],
     ['Poppins-SemiBold.ttf', 'Poppins'],
+    // Cairo Black (static 900): the exact cut used for the plate's own Arabic title
+    ['Cairo-Black.ttf', 'CairoBlack'],
   ]) {
     try {
       GlobalFonts.registerFromPath(join(fontDir, f), fam);

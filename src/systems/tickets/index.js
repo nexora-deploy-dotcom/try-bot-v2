@@ -47,24 +47,29 @@ async function ticketFor(channelId) {
 }
 
 function ticketButtons(ticket) {
+  // Colour map (Discord gives four styles): destructive = danger, add = primary,
+  // claim/reopen = success, rename/transcript = secondary. The two reds never sit
+  // in the same row, so a mis-tap on close can't land on delete.
   if (ticket.status === 'open') {
     return [
       row(
-        button('ticket:claim', ticket.claimed_by ? 'مسحوبة' : 'استلام', ButtonStyle.Primary, { emoji: '🙋', disabled: Boolean(ticket.claimed_by) }),
-        button('ticket:close', 'إغلاق', ButtonStyle.Danger, { emoji: '🔒' }),
+        button('ticket:close', 'إغلاق التكت', ButtonStyle.Danger, { emoji: '🔒' }),
+        button('ticket:add', 'إضافة شخص', ButtonStyle.Primary, { emoji: '➕' }),
+        button('ticket:rename', 'تعديل اسم التكت', ButtonStyle.Secondary, { emoji: '✏️' }),
+        button('ticket:claim', ticket.claimed_by ? 'مستلمة' : 'استلام', ButtonStyle.Success, {
+          emoji: '🙋',
+          disabled: Boolean(ticket.claimed_by),
+        }),
+        button('ticket:transcript', 'ترانسكريبت', ButtonStyle.Secondary, { emoji: '📄' }),
       ),
-      row(
-        button('ticket:add', 'إضافة عضو', ButtonStyle.Secondary, { emoji: '➕' }),
-        button('ticket:rename', 'تسمية', ButtonStyle.Secondary, { emoji: '✏️' }),
-        button('ticket:transcript', 'نسخة المحادثة', ButtonStyle.Secondary, { emoji: '📄' }),
-      ),
+      row(button('ticket:delete', 'حذف التكت', ButtonStyle.Danger, { emoji: '🗑️' })),
     ];
   }
   return [
     row(
       button('ticket:reopen', 'إعادة فتح', ButtonStyle.Success, { emoji: '🔓' }),
-      button('ticket:transcript', 'نسخة المحادثة', ButtonStyle.Secondary, { emoji: '📄' }),
-      button('ticket:delete', 'مسح الروم', ButtonStyle.Danger, { emoji: '🗑️' }),
+      button('ticket:transcript', 'ترانسكريبت', ButtonStyle.Secondary, { emoji: '📄' }),
+      button('ticket:delete', 'حذف التكت', ButtonStyle.Danger, { emoji: '🗑️' }),
     ),
   ];
 }
@@ -72,7 +77,7 @@ function ticketButtons(ticket) {
 function ticketCard(ticket, guild) {
   const type = ticket.type ?? 'support';
   return card({
-    title: `## Ticket ${fmt(ticket.number)}`,
+    title: `## تكت رقم ${String(ticket.number).padStart(4, '0')}`,
     body: 'لمساعدتك، يرجى ذكر سبب فتح التذكرة وانتظار رد طاقم الدعم الفني في أسرع وقت.\nيرجى عدم الإزعاج بالمنشن لمساعدتك بشكل أسرع.',
     fields: [
       `**النوع:** ${type}`,
@@ -81,6 +86,7 @@ function ticketCard(ticket, guild) {
       `**الحالة:** ${ticket.status === 'open' ? '🟢 مفتوحة' : '🔴 مقفولة'}`,
     ],
     rows: ticketButtons(ticket),
+    rowsFirst: true,
     footer: `${brand.footer} - ${guild?.name ?? ''}`,
   });
 }
@@ -441,10 +447,10 @@ export default {
 
     if (action === 'rename') {
       if (!isStaff) return fail(interaction, 'مش مسموح', 'التسمية لفريق الدعم.');
-      const modal = new ModalBuilder().setCustomId('ticket:rename_modal').setTitle('تسمية التذكرة');
+      const modal = new ModalBuilder().setCustomId('ticket:rename_modal').setTitle('تعديل اسم التكت');
       modal.addComponents(
         new ActionRowBuilder().addComponents(
-          new TextInputBuilder().setCustomId('name').setLabel('الاسم الجديد').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(90),
+          new TextInputBuilder().setCustomId('name').setLabel('اسم الروم الجديد').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(90),
         ),
       );
       return interaction.showModal(modal);
@@ -482,9 +488,33 @@ export default {
     }
 
     if (action === 'delete') {
-      if (!isStaff) return fail(interaction, 'مش مسموح', 'المسح لفريق الدعم.');
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'حذف التكت لفريق الدعم بس.');
+      const hint =
+        ticket.status === 'open'
+          ? 'التكت لسه مفتوح. خد «ترانسكريبت» الأول لو محتاج الرسائل، وبعدها أكّد الحذف.'
+          : 'التكت مقفول. اتأكد إنك خدت «ترانسكريبت» قبل الحذف - الحذف مش بيترجع.';
+      return reply(interaction, card({
+        title: 'تأكيد حذف التكت',
+        body: `**الروم:** <#${interaction.channelId}>\n${hint}`,
+        rows: [
+          row(
+            button('ticket:delete_yes', 'تأكيد الحذف', ButtonStyle.Danger, { emoji: '🗑️' }),
+            button('ticket:transcript', 'ترانسكريبت', ButtonStyle.Secondary, { emoji: '📄' }),
+            button('ticket:delete_no', 'إلغاء', ButtonStyle.Secondary),
+          ),
+        ],
+        accent: brand.colors.danger,
+      }));
+    }
+
+    if (action === 'delete_no') {
+      return reply(interaction, card({ title: 'اتلغى', body: 'مفيش حاجة اتمسحت.', accent: brand.colors.muted }));
+    }
+
+    if (action === 'delete_yes') {
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'حذف التكت لفريق الدعم بس.');
       await query("UPDATE tickets SET status = 'deleted' WHERE id = $1", [ticket.id]);
-      await reply(interaction, card({ title: 'الروم هيتمسح', body: 'بعد 5 ثواني.', accent: brand.colors.danger }));
+      await reply(interaction, card({ title: 'التكت هيتمسح', body: 'بعد 5 ثواني.', accent: brand.colors.danger }));
       setTimeout(() => interaction.channel.delete().catch(() => {}), 5000);
       return;
     }

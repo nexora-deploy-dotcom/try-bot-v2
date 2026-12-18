@@ -50,6 +50,7 @@ export function select(id, placeholder, options, { min = 1, max = 1 } = {}) {
  * @param {string} [o.image] image url shown in a media gallery
  * @param {string} [o.thumb] small thumbnail next to the title
  * @param {import('discord.js').ActionRowBuilder[]} [o.rows]
+ * @param {boolean} [o.rowsFirst] put the action rows above the text (control bar look)
  * @param {number} [o.accent]
  */
 export function card({
@@ -60,9 +61,11 @@ export function card({
   image,
   thumb,
   rows = [],
+  rowsFirst = false,
   accent = brand.colors.primary,
 } = {}) {
   const container = new ContainerBuilder().setAccentColor(accent);
+  if (rowsFirst && rows.length) container.addActionRowComponents(...rows);
   const head = [title ? `### ${title}` : null, body].filter(Boolean).join('\n');
   if (head) {
     if (thumb) {
@@ -80,7 +83,7 @@ export function card({
   if (image) {
     container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: image } }));
   }
-  if (rows.length) container.addActionRowComponents(...rows);
+  if (!rowsFirst && rows.length) container.addActionRowComponents(...rows);
   if (footer) {
     container.addSeparatorComponents(divider('small'));
     container.addTextDisplayComponents(text(`-# ${footer}`));
