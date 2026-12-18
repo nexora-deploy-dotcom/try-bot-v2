@@ -141,8 +141,7 @@ const DEFAULT_APPLY_QUESTIONS = [
 ];
 
 /** Create the private numbered channel plus its tickets row. */
-async function createTicketChannel(interaction, settings, type, { subject = null, number = null } = {}) {
-  const guild = interaction.guild;
+async function createTicketChannelFor(guild, settings, type, { userId, tag, subject = null, number = null }) {
   const ticketNumber = number ?? (await nextNumber(guild.id));
   const parent = settings.categoryId ? guild.channels.cache.get(settings.categoryId) : null;
   const staffRole = settings.staffRoleId ? guild.roles.cache.get(settings.staffRoleId) : null;
@@ -150,7 +149,7 @@ async function createTicketChannel(interaction, settings, type, { subject = null
   const overwrites = [
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
     {
-      id: interaction.user.id,
+      id: userId,
       allow: [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
@@ -175,17 +174,37 @@ async function createTicketChannel(interaction, settings, type, { subject = null
     name: `ticket-${String(ticketNumber).padStart(4, '0')}`,
     type: ChannelType.GuildText,
     parent: parent ?? undefined,
-    topic: `تذكرة ${fmt(ticketNumber)} - ${type.label} - ${interaction.user.tag}`,
+    topic: `تذكرة ${fmt(ticketNumber)} - ${type.label} - ${tag}`,
     permissionOverwrites: overwrites,
   });
 
   const ticket = await one(
     `INSERT INTO tickets (guild_id, number, channel_id, user_id, type, subject)
      VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [guild.id, ticketNumber, channel.id, interaction.user.id, type.id, subject],
+    [guild.id, ticketNumber, channel.id, userId, type.id, subject],
   );
 
   return { channel, ticket, number: ticketNumber };
+}
+
+async function createTicketChannel(interaction, settings, type, opts = {}) {
+  return createTicketChannelFor(interaction.guild, settings, type, {
+    userId: interaction.user.id,
+    tag: interaction.user.tag,
+    ...opts,
+  });
+}
+
+/**
+ * Open a ticket from outside the ticket system (the giveaway delivery tickets use
+ * this): same numbering, same private channel shape, same card.
+ */
+export async function openTicketFor(guild, { userId, typeId = 'support', typeLabel = 'دعم فني', subject = null, tag = 'TRY BOT' }) {
+  const settings = await getSection(guild.id, 'tickets');
+  const type = settings.types?.find((t) => t.id === typeId) ?? { id: typeId, label: typeLabel };
+  const { channel, ticket } = await createTicketChannelFor(guild, settings, type, { userId, tag, subject });
+  await channel.send(payload(ticketCard(ticket, guild))).catch(() => {});
+  return { channel, ticket };
 }
 
 async function logTicket(guild, settings, ticket, type, user) {

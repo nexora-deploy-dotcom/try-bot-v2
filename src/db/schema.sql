@@ -112,6 +112,46 @@ CREATE TABLE IF NOT EXISTS giveaways (
 );
 CREATE INDEX IF NOT EXISTS giveaways_pending_idx ON giveaways (ended, ends_at);
 
+-- giveaway upgrade (system 14): gates, guardrails, auditable draws
+ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';   -- active | ended | cancelled
+ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS gate_members INT;                        -- draw waits until the server reaches this size
+ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS invite_required INT NOT NULL DEFAULT 0;  -- verified invites needed to enter
+ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS min_account_days INT NOT NULL DEFAULT 7;
+ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS min_member_minutes INT NOT NULL DEFAULT 60;
+ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS drawn_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS giveaway_draws (
+  id          BIGSERIAL PRIMARY KEY,
+  giveaway_id BIGINT NOT NULL REFERENCES giveaways(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,                 -- draw | reroll
+  seed        TEXT NOT NULL,                 -- replayable: same seed + pool = same winners
+  pool_hash   TEXT NOT NULL,
+  pool_size   INT NOT NULL,
+  winners     TEXT[] NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS giveaway_draws_giveaway_idx ON giveaway_draws (giveaway_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS guild_invites (
+  guild_id   TEXT NOT NULL,
+  code       TEXT NOT NULL,
+  uses       INT NOT NULL DEFAULT 0,
+  inviter_id TEXT,
+  PRIMARY KEY (guild_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+  guild_id            TEXT NOT NULL,
+  invitee_id          TEXT NOT NULL,
+  inviter_id          TEXT NOT NULL,
+  invite_code         TEXT,
+  account_created_at  TIMESTAMPTZ,
+  joined_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  left_at             TIMESTAMPTZ,
+  PRIMARY KEY (guild_id, invitee_id)
+);
+CREATE INDEX IF NOT EXISTS invites_inviter_idx ON invites (guild_id, inviter_id) WHERE left_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS giveaway_entries (
   giveaway_id BIGINT NOT NULL REFERENCES giveaways(id) ON DELETE CASCADE,
   user_id     TEXT NOT NULL,

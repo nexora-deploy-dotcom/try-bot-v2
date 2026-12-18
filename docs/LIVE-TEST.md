@@ -45,7 +45,11 @@ Run in order in the server. Each line is a real check, not a guess.
 - [ ] Remove the tag: role goes.
 
 ## 7. Giveaways
-- [ ] `/giveaway start prize:... duration:2m winners:1`
+- [ ] `/giveaway start prize:... duration:2m winners:1 invites:0 gate_members:0` — من صاحب السيرفر بس (أي حد تاني لازم يترفض)
+- [ ] اضغط «شارك» من حسابين: العدّاد على الزر بيزيد لايف، والضغط تاني بيخرّجك
+- [ ] `/giveaway end id:...` → الفايزين بيتعلنوا في الروم، ولكل فايز تكت تسليم `ticket-000X`، وسطر `giveaway_draws` فيه seed + pool_hash
+- [ ] `/giveaway reroll id:...` → سحب جديد بنفس الشروط، وصف تدقيق تاني في الجدول
+- [ ] `/giveaway cancel id:...` → الكارت بيتقفل ومفيش فايزين
 - [ ] Entry button toggles; entries list updates; after 2 minutes the winner is announced and the card is edited.
 
 ## 8. Quotes and Islamic

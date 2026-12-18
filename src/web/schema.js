@@ -50,10 +50,14 @@ export const SECTIONS = {
   },
   giveaway: {
     title: 'السحوبات',
-    desc: 'القيم الافتراضية للسحوبات الجديدة.',
+    desc: 'السحوبات بتتعمل بأمر /giveaway من صاحب السيرفر بس.',
     fields: [
+      { path: 'channel', label: 'روم الهدايا', type: 'channel' },
       { path: 'defaultWinners', label: 'عدد الفائزين الافتراضي', type: 'number', min: 1, max: 20 },
       { path: 'defaultHours', label: 'مدة السحب الافتراضية (ساعات)', type: 'number', min: 1, max: 720 },
+      { path: 'minAccountDays', label: 'أقل عمر حساب للمشاركة (أيام)', type: 'number', min: 0, max: 365 },
+      { path: 'minMemberMinutes', label: 'أقل مدة في السيرفر (دقايق)', type: 'number', min: 0, max: 10080 },
+      { path: 'inviteGuardDays', label: 'أقل عمر حساب للدعوة المتأكدة (أيام)', type: 'number', min: 0, max: 90 },
     ],
   },
   tickets: {
