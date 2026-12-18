@@ -29,7 +29,7 @@ function bannerContainer(kind, build) {
   const banner = bannerAttachment(kind);
   const container = new ContainerBuilder().setAccentColor(brand.colors.primary);
   build(container, banner?.url ?? null);
-  return { components: [container], files: banner ? [banner.file] : [], flags: payload().flags };
+  return { components: [container], flags: payload().flags };
 }
 
 async function nextNumber(guildId) {
@@ -59,22 +59,14 @@ function isTicketStaffMember(member, guild, staffRoleId) {
 }
 
 function ticketButtons(ticket) {
-  // Colour map (Discord gives four styles): destructive = danger, add = primary,
-  // claim/reopen = success, rename/transcript = secondary. The two reds never sit
-  // in the same row, so a mis-tap on close can't land on delete.
+  // The card carries the two decisions that matter: give the ticket back or close it.
+  // Every other action lives on the channel's top panel (see ticketActionsPanel).
   if (ticket.status === 'open') {
     return [
       row(
-        button('ticket:close', 'إغلاق التكت', ButtonStyle.Danger, { emoji: '🔒' }),
-        button('ticket:add', 'إضافة شخص', ButtonStyle.Primary, { emoji: '➕' }),
-        button('ticket:rename', 'تعديل اسم التكت', ButtonStyle.Secondary, { emoji: '✏️' }),
-        button('ticket:claim', ticket.claimed_by ? 'مستلمة' : 'استلام', ButtonStyle.Success, {
-          emoji: '🙋',
-          disabled: Boolean(ticket.claimed_by),
-        }),
-        button('ticket:transcript', 'ترانسكريبت', ButtonStyle.Secondary, { emoji: '📄' }),
+        button('ticket:unclaim', 'إلغاء الاستلام', ButtonStyle.Secondary, { emoji: '↩️', disabled: !ticket.claimed_by }),
+        button('ticket:close', 'إغلاق', ButtonStyle.Danger, { emoji: '🔒' }),
       ),
-      row(button('ticket:delete', 'حذف التكت', ButtonStyle.Danger, { emoji: '🗑️' })),
     ];
   }
   return [
@@ -84,6 +76,37 @@ function ticketButtons(ticket) {
       button('ticket:delete', 'حذف التكت', ButtonStyle.Danger, { emoji: '🗑️' }),
     ),
   ];
+}
+
+/** Everything else lives here, pinned as the first message of the ticket channel. */
+export function ticketActionsPanel(ticket) {
+  return card({
+    title: 'أوامر التكت',
+    body: 'كل أوامر التكت في مكان واحد فوق. الإغلاق والاستلام من كارت التكت تحت.',
+    rows: [
+      row(
+        button('ticket:claim', ticket.claimed_by ? 'مستلمة' : 'استلام', ButtonStyle.Success, { emoji: '🙋', disabled: Boolean(ticket.claimed_by) }),
+        button('ticket:add', 'إضافة شخص', ButtonStyle.Primary, { emoji: '➕' }),
+        button('ticket:rename', 'تعديل اسم التكت', ButtonStyle.Secondary, { emoji: '✏️' }),
+        button('ticket:transcript', 'ترانسكريبت', ButtonStyle.Secondary, { emoji: '📄' }),
+        button('ticket:delete', 'حذف التكت', ButtonStyle.Danger, { emoji: '🗑️' }),
+      ),
+    ],
+    accent: brand.colors.soft,
+    footer: brand.footer,
+  });
+}
+
+/** The persistent closing footer the reference has at the bottom of the channel. */
+export function ticketFooter(guild) {
+  const commands = guild?.channels?.cache?.find((c) => c.name?.includes('الأوامر'));
+  const url = commands ? `https://discord.com/channels/${guild.id}/${commands.id}` : 'https://discord.com/channels/@me';
+  return card({
+    title: 'خلصت قراية؟',
+    body: `شوف باقي الأوامر والرومات من <#${commands?.id ?? ''}>.`,
+    rows: [row(button('ticket:noop', 'الأوامر', ButtonStyle.Link, { url }))],
+    accent: brand.colors.primary,
+  });
 }
 
 function ticketCard(ticket, guild) {
@@ -203,7 +226,10 @@ export async function openTicketFor(guild, { userId, typeId = 'support', typeLab
   const settings = await getSection(guild.id, 'tickets');
   const type = settings.types?.find((t) => t.id === typeId) ?? { id: typeId, label: typeLabel };
   const { channel, ticket } = await createTicketChannelFor(guild, settings, type, { userId, tag, subject });
+  const panel = await channel.send(payload(ticketActionsPanel(ticket))).catch(() => null);
+  await panel?.pin().catch(() => {});
   await channel.send(payload(ticketCard(ticket, guild))).catch(() => {});
+  await channel.send(payload(ticketFooter(guild))).catch(() => {});
   return { channel, ticket };
 }
 
@@ -504,10 +530,33 @@ export default {
       await interaction.channel.permissionOverwrites
         .edit(interaction.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true })
         .catch(() => {});
-      return reply(interaction, card({
-        title: 'التذكرة اتسحبت',
-        body: `**<@${interaction.user.id}>** مسؤول التذكرة دي دلوقتي.\nباقي الفريق مش هيشوفها غير لو ضفتهم بـ "إضافة عضو".`,
+      const claimCard = payload(card({
+        title: 'استلام التكت',
+        body: `لقد تم استلام هذه التكت من قبل <@${interaction.user.id}> / ${interaction.member?.displayName ?? interaction.user.username}`,
         accent: brand.colors.success,
+      }));
+      const claimMessage = await interaction.channel.send(claimCard).catch(() => null);
+      await claimMessage?.pin().catch(() => {});
+      return reply(interaction, card({
+        title: 'التكت في إيدك',
+        body: `**<@${interaction.user.id}>** مسؤول التكت دي دلوقتي.\nباقي الفريق مش هيشوفها غير لو ضفتهم بـ «إضافة شخص».`,
+        accent: brand.colors.success,
+      }));
+    }
+
+    if (action === 'unclaim') {
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'إلغاء الاستلام لفريق الدعم.');
+      if (!ticket.claimed_by) return fail(interaction, 'مفيش استلام', 'التكت دي مش مسحوبة من حد.');
+      await query('UPDATE tickets SET claimed_by = NULL WHERE id = $1', [ticket.id]);
+      if (settings.staffRoleId) {
+        await interaction.channel.permissionOverwrites
+          .edit(settings.staffRoleId, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true })
+          .catch(() => {});
+      }
+      return reply(interaction, card({
+        title: 'الاستلام اتلغى',
+        body: 'التكت رجعت متاحة لكل فريق الدعم.',
+        accent: brand.colors.muted,
       }), { ephemeral: false });
     }
 

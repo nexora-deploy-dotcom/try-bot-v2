@@ -121,7 +121,7 @@ const commands = [
           row(button(`app:open:${form.id}`, 'قدّم الآن', ButtonStyle.Primary, { emoji: '📝' })),
         );
         container.addTextDisplayComponents(new TextDisplayBuilder({ content: `-# ${brand.footer}` }));
-        await channel.send({ components: [container], files: banner ? [banner.file] : [], flags: 32768 });
+        await channel.send({ components: [container], flags: 32768 });
         return ok(interaction, 'تم', `اللوحة اتبعتت في ${channel}.`);
       }
 

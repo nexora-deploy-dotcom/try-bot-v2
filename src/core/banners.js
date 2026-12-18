@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { AttachmentBuilder } from 'discord.js';
 import { log } from './logger.js';
+import { config } from '../config.js';
 
 const artDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'art');
 const buffers = new Map();
@@ -28,12 +29,12 @@ export function bannerKindExists(kind) {
   return Boolean(readBanner(kind));
 }
 
-/** Fresh attachment (a sent attachment can't be reused) plus the media url to reference it. */
+/**
+ * Media url for a banner. Components v2 silently drops files that ride along on the
+ * same message, so banners are served by the bot's own web app (/art) instead of
+ * being uploaded as attachments — the picture always lands.
+ */
 export function bannerAttachment(kind) {
-  const buf = readBanner(kind);
-  if (!buf) return null;
-  return {
-    file: new AttachmentBuilder(buf, { name: `banner-${kind}.jpg` }),
-    url: `attachment://banner-${kind}.jpg`,
-  };
+  if (!readBanner(kind)) return null;
+  return { url: `${config.publicUrl}/art/banner-${kind}.jpg`, file: null };
 }
