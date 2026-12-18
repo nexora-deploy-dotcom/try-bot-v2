@@ -15,7 +15,12 @@ import { startJobs } from './core/scheduler.js';
 import { startWeb } from './web/server.js';
 import systems, { registerSystemJobs } from './systems/index.js';
 
-assertConfig();
+try {
+  assertConfig();
+} catch (err) {
+  log.warn(`config incomplete: ${err.message}`);
+  log.warn('starting in dashboard-only mode until the missing values are set');
+}
 
 const client = new Client({
   intents: [
@@ -160,6 +165,10 @@ async function main() {
   const tables = await migrate();
   log.info(`database ready (${tables} tables)`);
   startWeb({ client });
+  if (!config.discordToken || !config.clientId) {
+    log.warn('bot credentials missing - the dashboard is up, the bot is not connected yet');
+    return;
+  }
   await client.login(config.discordToken);
 }
 
