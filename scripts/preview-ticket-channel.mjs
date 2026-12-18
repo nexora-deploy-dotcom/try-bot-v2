@@ -325,6 +325,67 @@ function caption(text, yy) {
   return yy + 12;
 }
 
+// ---------- add member picker ----------
+y = caption('إضافة شخص — قائمة فريق الدعم (تظهر لفريق الدعم)', y + 16);
+const c4Top = y;
+let c4y = c4Top + 18;
+ctx.textAlign = 'right';
+ctx.textBaseline = 'alphabetic';
+ctx.fillStyle = C.text;
+ctx.font = '24px CairoBlack';
+ctx.fillText('إضافة شخص للتكت', cx + cw - padX, c4y + 12);
+c4y += 40;
+ctx.fillStyle = C.soft;
+ctx.font = '17px Almarai';
+ctx.fillText('القائمة فيها فريق الدعم والإدارة بس. اختار واحد أو أكتر وبيتضافوا للتكت على طول.', cx + cw - padX, c4y);
+c4y += 24;
+ctx.fillStyle = '#2b2d31';
+ctx.beginPath();
+ctx.roundRect(cx + padX, c4y, inner, 48, 8);
+ctx.fill();
+ctx.strokeStyle = '#4e5058';
+ctx.lineWidth = 1;
+ctx.stroke();
+ctx.textAlign = 'right';
+ctx.textBaseline = 'middle';
+ctx.fillStyle = C.muted;
+ctx.font = '17px CairoBlack';
+ctx.fillText('اختار من فريق الدعم...', cx + cw - padX - 18, c4y + 25);
+ctx.textAlign = 'left';
+ctx.font = '16px Poppins';
+ctx.fillText('⌄', cx + padX + 16, c4y + 24);
+c4y += 48 + 8;
+const opts = ['محمود — قائد الفريق', 'سارة — الدعم الفني', 'عمر — مشرف'];
+ctx.fillStyle = '#2b2d31';
+ctx.beginPath();
+ctx.roundRect(cx + padX, c4y, inner, opts.length * 40 + 10, 8);
+ctx.fill();
+ctx.strokeStyle = '#4e5058';
+ctx.stroke();
+opts.forEach((label, i) => {
+  const oy = c4y + 5 + i * 40;
+  if (i === 0) {
+    ctx.fillStyle = '#404249';
+    ctx.beginPath();
+    ctx.roundRect(cx + padX + 5, oy, inner - 10, 36, 6);
+    ctx.fill();
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = i === 0 ? C.text : C.soft;
+  ctx.font = '17px CairoBlack';
+  ctx.fillText(label, cx + cw - padX - 18, oy + 19);
+  if (i === 0) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.success;
+    ctx.font = 'bold 15px Poppins';
+    ctx.fillText('✓', cx + padX + 18, oy + 18);
+  }
+});
+c4y += opts.length * 40 + 10 + 18;
+panel(cx, c4Top, cw, c4y - c4Top, C.primary);
+y = c4y + 30;
+
 // ---------- delete confirm (ephemeral) ----------
 y = caption('رسالة التأكيد قبل الحذف — تظهر لك لوحدك فقط', y + 16);
 const c2Top = y;

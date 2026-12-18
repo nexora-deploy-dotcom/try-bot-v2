@@ -46,6 +46,18 @@ async function ticketFor(channelId) {
   return one("SELECT * FROM tickets WHERE channel_id = $1 AND status <> 'deleted' ORDER BY id DESC LIMIT 1", [channelId]);
 }
 
+/**
+ * The people who can be pulled into a ticket: the administration, never general
+ * members. Server owner, admins/manage-channels holders, and the ticket staff role.
+ */
+function isTicketStaffMember(member, guild, staffRoleId) {
+  if (!member || member.user?.bot) return false;
+  if (member.id === guild.ownerId) return true;
+  if (member.permissions?.has(PermissionFlagsBits.Administrator)) return true;
+  if (member.permissions?.has(PermissionFlagsBits.ManageChannels)) return true;
+  return Boolean(staffRoleId && member.roles?.cache?.has(staffRoleId));
+}
+
 function ticketButtons(ticket) {
   // Colour map (Discord gives four styles): destructive = danger, add = primary,
   // claim/reopen = success, rename/transcript = secondary. The two reds never sit
@@ -308,7 +320,7 @@ async function closeTicket(interaction, ticket, reason) {
   await query("UPDATE tickets SET status = 'closed', closed_at = now(), closed_by = $2 WHERE id = $1", [ticket.id, interaction.user.id]);
   const updated = { ...ticket, status: 'closed' };
   await channel.permissionOverwrites.edit(ticket.user_id, { SendMessages: false }).catch(() => {});
-  await channel.setName(`closed-${String(ticket.number).padStart(4, '0')}`).catch(() => {});
+  // the channel keeps its plain ticket-<number> name when it closes
   await channel.send(payload(card({
     title: `${brand.emoji.check} التذكرة اتقفلت`,
     body: `**بواسطة:** <@${interaction.user.id}>\n**السبب:** ${reason}`,
@@ -334,6 +346,52 @@ export default {
   commands,
 
   async onSelect(interaction) {
+    if (interaction.customId === 'ticket:add_user') {
+      const ticket = await ticketFor(interaction.channelId);
+      if (!ticket) return fail(interaction, 'مش تذكرة', 'الروم ده مش تذكرة.');
+      const settings = await getSection(interaction.guildId, 'tickets');
+      const isStaff =
+        interaction.member.permissions.has(PermissionFlagsBits.ManageChannels) ||
+        (settings.staffRoleId && interaction.member.roles.cache.has(settings.staffRoleId));
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'إضافة شخص للتكت لفريق الدعم.');
+      const added = [];
+      const rejected = [];
+      for (const id of interaction.values.slice(0, 5)) {
+        const member = await interaction.guild.members.fetch(id).catch(() => null);
+        if (!isTicketStaffMember(member, interaction.guild, settings.staffRoleId)) {
+          rejected.push(`<@${id}>`);
+          continue;
+        }
+        const done = await interaction.channel.permissionOverwrites
+          .edit(
+            id,
+            {
+              ViewChannel: true,
+              SendMessages: true,
+              ReadMessageHistory: true,
+              AttachFiles: true,
+            },
+            { reason: `Added to ticket-${ticket.number} by ${interaction.user.tag}` },
+          )
+          .then(() => true)
+          .catch(() => false);
+        if (done) added.push(`<@${id}>`);
+        else rejected.push(`<@${id}>`);
+      }
+      return reply(
+        interaction,
+        card({
+          title: added.length ? 'اتضافوا للتكت' : 'مفيش حد اتضاف',
+          body: [
+            added.length ? `${added.join(' - ')}\nبقى عندهم صلاحية يشوفوا ويكتبوا في التكت.` : 'مفيش حد اتضاف.',
+            rejected.length ? `اترفضوا (مش من فريق الدعم): ${rejected.join(' - ')}` : null,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          accent: added.length ? brand.colors.success : brand.colors.danger,
+        }),
+      );
+    }
     if (interaction.customId !== 'ticket:create') return;
     const guild = interaction.guild;
     const settings = await getSection(guild.id, 'tickets');
@@ -435,14 +493,46 @@ export default {
     }
 
     if (action === 'add') {
-      if (!isStaff && !isOwner) return fail(interaction, 'مش مسموح', 'الإضافة لفريق الدعم أو صاحب التذكرة.');
-      const modal = new ModalBuilder().setCustomId('ticket:add_modal').setTitle('إضافة عضو للتذكرة');
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(
-          new TextInputBuilder().setCustomId('user_id').setLabel('ID العضو أو منشن').setStyle(TextInputStyle.Short).setRequired(true),
-        ),
-      );
-      return interaction.showModal(modal);
+      if (!isStaff) return fail(interaction, 'مش مسموح', 'إضافة شخص للتكت لفريق الدعم.');
+      await interaction.deferReply({ ephemeral: true });
+      await interaction.guild.members.fetch().catch(() => {});
+      const staff = [...interaction.guild.members.cache.values()]
+        .filter(
+          (m) =>
+            isTicketStaffMember(m, interaction.guild, settings.staffRoleId) &&
+            m.id !== interaction.user.id &&
+            m.id !== ticket.user_id,
+        )
+        .sort((a, b) => a.displayName.localeCompare(b.displayName, 'ar'))
+        .slice(0, 25);
+      if (!staff.length) {
+        return reply(interaction, card({
+          title: 'مفيش حد يتضاف',
+          body: 'مفيش أعضاء في فريق الدعم (أو الإدارة) ينفعوا للضيف هنا. ظبط رتبة الدعم الأول.',
+          accent: brand.colors.warning,
+        }));
+      }
+      return reply(interaction, card({
+        title: 'إضافة شخص للتكت',
+        body: 'القائمة فيها فريق الدعم والإدارة بس. اختار واحد أو أكتر وبيتضافوا للتكت على طول.',
+        rows: [
+          new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId('ticket:add_user')
+              .setPlaceholder('اختار من فريق الدعم...')
+              .setMinValues(1)
+              .setMaxValues(Math.min(5, staff.length))
+              .addOptions(
+                staff.map((m) => ({
+                  label: m.displayName.slice(0, 100),
+                  value: m.id,
+                  description: m.user.username.slice(0, 100),
+                })),
+              ),
+          ),
+        ],
+        accent: brand.colors.primary,
+      }));
     }
 
     if (action === 'rename') {
