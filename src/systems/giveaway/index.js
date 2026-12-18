@@ -373,6 +373,8 @@ export default {
   },
 
   async onButton(interaction, { client }) {
+    // Ack inside the 3s window: the entry path edits the card and hits the DB.
+    if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true }).catch(() => {});
     const [action, id] = interaction.customId.split(':').slice(1);
     const giveaway = await one('SELECT * FROM giveaways WHERE id = $1', [Number(id)]);
     if (!giveaway) return fail(interaction, 'مش لاقي السحب', 'السحب ده مش موجود.');

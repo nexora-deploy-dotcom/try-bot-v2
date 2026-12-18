@@ -391,6 +391,12 @@ export default {
   commands,
 
   async onSelect(interaction) {
+    // Acknowledge first: a cold host plus a couple of Neon round-trips blows the
+    // 3-second window. The apply flow keeps its modal (a modal cannot follow a defer).
+    const selectedType = interaction.values?.[0];
+    if (interaction.customId === 'ticket:create' && selectedType !== 'apply' && !interaction.deferred && !interaction.replied) {
+      await interaction.deferReply({ ephemeral: true }).catch(() => {});
+    }
     if (interaction.customId === 'ticket:add_user') {
       const ticket = await ticketFor(interaction.channelId);
       if (!ticket) return fail(interaction, 'مش تذكرة', 'الروم ده مش تذكرة.');
@@ -474,7 +480,7 @@ export default {
       return interaction.showModal(modal);
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true });
     const { channel, ticket } = await createTicketChannel(interaction, settings, type);
     await channel.send(payload(ticketCard(ticket, guild)));
     await reply(interaction, card({
@@ -487,6 +493,11 @@ export default {
 
   async onButton(interaction) {
     const action = interaction.customId.split(':')[1];
+    // These answer straight away (a modal or a static card) and cannot follow a defer.
+    const skipDefer = new Set(['rename', 'rules']);
+    if (!skipDefer.has(action) && !interaction.deferred && !interaction.replied) {
+      await interaction.deferReply({ ephemeral: true }).catch(() => {});
+    }
 
     if (action === 'rules') {
       return interaction.reply(bannerContainer('rules', (container, imageUrl) => {
@@ -562,7 +573,7 @@ export default {
 
     if (action === 'add') {
       if (!isStaff) return fail(interaction, 'مش مسموح', 'إضافة شخص للتكت لفريق الدعم.');
-      await interaction.deferReply({ ephemeral: true });
+      if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true });
       await interaction.guild.members.fetch().catch(() => {});
       const staff = [...interaction.guild.members.cache.values()]
         .filter(
@@ -615,7 +626,7 @@ export default {
     }
 
     if (action === 'transcript') {
-      await interaction.deferReply({ ephemeral: true });
+      if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true });
       const { html, count } = await buildTranscript(interaction.channel, ticket);
       return interaction.editReply({
         content: `نسخة المحادثة (${count} رسالة)`,
@@ -625,7 +636,6 @@ export default {
 
     if (action === 'close') {
       if (!isStaff && !isOwner) return fail(interaction, 'مش مسموح', 'الإغلاق لفريق الدعم أو صاحب التذكرة.');
-      await interaction.deferReply({ ephemeral: true });
       await closeTicket(interaction, ticket, `أغلقتها بواسطة ${interaction.user.tag}`);
       return interaction.editReply({ content: 'التذكرة اتقفلت ✅' }).catch(() => {});
     }
