@@ -16,7 +16,7 @@ import {
   MediaGalleryBuilder,
   SeparatorSpacingSize,
 } from 'discord.js';
-import { brand } from '../../core/brand.js';
+import { brand, defaultGuildConfig } from '../../core/brand.js';
 import { bannerAttachment } from '../../core/banners.js';
 import { card, ok, fail, reply, row, button, select, payload } from '../../core/ui.js';
 import { requirePerm } from '../../core/permissions.js';
@@ -111,9 +111,10 @@ export function ticketFooter(guild) {
 }
 
 export function ticketCard(ticket, guild) {
-  const type = ticket.type ?? 'support';
+  const typeId = ticket.type ?? 'support';
+  const type = defaultGuildConfig.tickets.types.find((t) => t.id === typeId)?.label ?? typeId;
   return card({
-    title: `## تكت رقم ${String(ticket.number).padStart(4, '0')}`,
+    title: `تكت رقم ${String(ticket.number).padStart(4, '0')}`,
     body: 'لمساعدتك، يرجى ذكر سبب فتح التذكرة وانتظار رد طاقم الدعم الفني في أسرع وقت.\nيرجى عدم الإزعاج بالمنشن لمساعدتك بشكل أسرع.',
     fields: [
       `**النوع:** ${type}`,
