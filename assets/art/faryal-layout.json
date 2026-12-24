@@ -1,0 +1,28 @@
+{
+  "mode": "faryal",
+  "template": "faryal-welcome.png",
+  "avatar": {
+    "cx": 287.5,
+    "cy": 542,
+    "r": 168,
+    "ringWidth": 0
+  },
+  "name": {
+    "x": 892,
+    "y": 640,
+    "maxWidth": 408,
+    "size": 58,
+    "weight": 700,
+    "family": "Inter",
+    "color": "#0AF098",
+    "tracking": 2
+  },
+  "count": {
+    "x": 861,
+    "y": 846,
+    "size": 78,
+    "maxWidth": 190,
+    "top": "#F7F8F9",
+    "bottom": "#B0B4B6"
+  }
+}
