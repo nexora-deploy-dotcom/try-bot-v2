@@ -40,6 +40,7 @@ async function sendCardMessage(channel, { member, text, subtitle, kind }) {
         name: member.displayName || member.user.globalName || member.user.username,
         tag: member.user.username,
         memberCount: member.guild.memberCount,
+        guild: member.guild,
       });
     } catch (err) {
       log.warn('welcome template card failed, falling back', err.message);
@@ -73,6 +74,31 @@ async function sendCardMessage(channel, { member, text, subtitle, kind }) {
     log.warn('welcome send failed', err.message);
     return null;
   });
+}
+
+const FARYAL_GUILD = /faryal|فاريال/i;
+const FARYAL_WELCOME_TEXT =
+  'أهلاً بيك في Faryal ⚔️🔥\n' +
+  'نوّرت السيرفر! ابدأ من #القوانين عشان تعرف النظام، وبعدها عرّفنا بنفسك في #عرّف・نفسك، ' +
+  'ولو محتاج أي حاجة افتح تكت من #التكت.\n' +
+  'استمتع وخلّي شغلك محترم 🤝';
+const faryalSetupTried = new Set();
+
+// Zero-config start for the Faryal server: the first member to join finds the
+// welcome room, turns the system on with the approved text and the designed card.
+async function setupFaryalWelcome(guild) {
+  if (faryalSetupTried.has(guild.id)) return getSection(guild.id, 'welcome');
+  faryalSetupTried.add(guild.id);
+  const channel = guild.channels.cache.find(
+    (c) => c.isTextBased() && !c.isThread() && /ترحيب|welcome/i.test(c.name ?? ''),
+  );
+  const patch = { enabled: true, card: true, message: FARYAL_WELCOME_TEXT };
+  if (channel) patch.channel = channel.id;
+  const next = await setSection(guild.id, 'welcome', patch);
+  log.info(
+    `Faryal welcome set up for ${guild.name} (${guild.id}): channel=${channel ? channel.name : 'none found'}`,
+  );
+  return next;
 }
 
 const commands = [
@@ -162,7 +188,10 @@ export default {
   commands,
 
   async onMemberAdd(member) {
-    const settings = await getSection(member.guild.id, 'welcome');
+    let settings = await getSection(member.guild.id, 'welcome');
+    if (!settings.channel && FARYAL_GUILD.test(member.guild.name ?? '')) {
+      settings = await setupFaryalWelcome(member.guild);
+    }
     if (!settings.enabled) return;
     const channelId = settings.channel;
     if (channelId) {
