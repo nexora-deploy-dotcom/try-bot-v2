@@ -25,6 +25,7 @@ function fonts() {
     ['Poppins-SemiBold.ttf', 'Poppins'],
     // Cairo Black (static 900): the exact cut used for the plate's own Arabic title
     ['Cairo-Black.ttf', 'CairoBlack'],
+    ['Inter-Bold.ttf', 'Inter'],
   ]) {
     try {
       GlobalFonts.registerFromPath(join(fontDir, f), fam);
@@ -43,11 +44,26 @@ export const DEFAULT_LAYOUT = {
   handle: { x: 660, y: 566, size: 34, weight: 'regular', family: 'Almarai', color: '#9fb3d1', align: 'right', text: '@{tag}' },
 };
 
-async function loadLayout() {
+const FARYAL_GUILD = /faryal|فاريال/i;
+
+async function readLayout(file) {
+  const raw = await readFile(join(artDir, file), 'utf8');
+  const custom = JSON.parse(raw);
+  return { ...DEFAULT_LAYOUT, ...custom, avatar: { ...DEFAULT_LAYOUT.avatar, ...(custom.avatar ?? {}) } };
+}
+
+async function loadLayout(guild) {
+  // A guild with its own designed plate gets its own layout file; anything else
+  // falls back to the default plate, then to the built-in defaults.
+  if (guild && FARYAL_GUILD.test(guild.name ?? '')) {
+    try {
+      return await readLayout('faryal-layout.json');
+    } catch {
+      /* fall through to the default plate */
+    }
+  }
   try {
-    const raw = await readFile(join(artDir, 'welcome-layout.json'), 'utf8');
-    const custom = JSON.parse(raw);
-    return { ...DEFAULT_LAYOUT, ...custom, avatar: { ...DEFAULT_LAYOUT.avatar, ...(custom.avatar ?? {}) } };
+    return await readLayout('welcome-layout.json');
   } catch {
     return DEFAULT_LAYOUT;
   }
@@ -72,9 +88,9 @@ function fit(ctx, text, { family, weight, size }, maxWidth) {
  * @param {string} [o.tag]      username
  * @param {number} [o.memberCount]
  */
-export async function welcomeCard({ avatarUrl, name, tag, memberCount }) {
+export async function welcomeCard({ avatarUrl, name, tag, memberCount, guild }) {
   fonts();
-  const layout = await loadLayout();
+  const layout = await loadLayout(guild);
   const template = await loadImage(join(artDir, layout.template));
   const canvas = createCanvas(template.width, template.height);
   const ctx = canvas.getContext('2d');
@@ -128,6 +144,62 @@ export async function welcomeCard({ avatarUrl, name, tag, memberCount }) {
     ctx.fillText(text, slot.x, slot.y);
     ctx.restore();
   };
+
+  if (layout.mode === 'faryal') {
+    // Designed plate with the name and the member count in separate slots:
+    // the display name in the plate's green, the member number centred in the badge.
+    const n = layout.name;
+    const c = layout.count ?? {};
+    const arabicName = /[\u0600-\u06FF]/.test(name);
+    const track = n.tracking ?? 0;
+    const family = arabicName ? 'Almarai' : (n.family ?? 'Inter');
+    const weight = arabicName ? '700' : (n.weight ?? 700);
+    const nameWidth = (size) => {
+      ctx.font = `${weight} ${size}px ${family}`;
+      if (arabicName) return ctx.measureText(name).width;
+      let w = 0;
+      for (const ch of name) w += ctx.measureText(ch).width + track;
+      return Math.max(0, w - track);
+    };
+    let size = n.size ?? 58;
+    while (nameWidth(size) > (n.maxWidth ?? 408) && size > 24) size -= 2;
+    ctx.save();
+    ctx.font = `${weight} ${size}px ${family}`;
+    ctx.fillStyle = n.color;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    if (arabicName) {
+      ctx.fillText(name, n.x, n.y);
+    } else {
+      let x = n.x;
+      for (const ch of name) {
+        ctx.fillText(ch, x, n.y);
+        x += ctx.measureText(ch).width + track;
+      }
+    }
+    ctx.restore();
+
+    const countText = Number(memberCount ?? 0).toLocaleString('en-US');
+    let csize = c.size ?? 78;
+    const countWidth = (s2) => {
+      ctx.font = `700 ${s2}px Inter`;
+      return ctx.measureText(countText).width;
+    };
+    while (countWidth(csize) > (c.maxWidth ?? 190) && csize > 30) csize -= 2;
+    ctx.save();
+    ctx.font = `700 ${csize}px Inter`;
+    const tw = ctx.measureText(countText).width;
+    const baseline = c.y ?? 846;
+    const grad = ctx.createLinearGradient(0, baseline - csize * 0.73, 0, baseline);
+    grad.addColorStop(0, c.top ?? '#F7F8F9');
+    grad.addColorStop(1, c.bottom ?? '#B0B4B6');
+    ctx.fillStyle = grad;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(countText, (c.x ?? 861) - tw / 2, baseline);
+    ctx.restore();
+    return canvas.toBuffer('image/png');
+  }
 
   if (layout.mode === 'plate') {
     // Designed plate: name at the left, member number placed right after it,
